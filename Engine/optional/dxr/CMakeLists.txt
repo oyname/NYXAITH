@@ -1,0 +1,16 @@
+if(NOT WIN32 OR NOT KROM_BUILD_DX12)
+    message(FATAL_ERROR "The DXR extension requires a Windows DX12 editor build")
+endif()
+find_program(DXR_DXC dxc HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED)
+set(library "${CMAKE_CURRENT_BINARY_DIR}/RayLibrary.hpp")
+add_custom_command(OUTPUT "${library}"
+    COMMAND "${DXR_DXC}" -T lib_6_3 -HV 2021 -O3 -Fh "${library}" -Vn rayLibrary "${CMAKE_CURRENT_SOURCE_DIR}/Rays.hlsl"
+    DEPENDS Rays.hlsl VERBATIM)
+add_library(offline_dxr STATIC Trace.cpp "${library}")
+target_include_directories(offline_dxr PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(offline_dxr PUBLIC engine_core d3d12 dxgi)
+add_library(editor_dxr STATIC Dxr.cpp)
+target_link_libraries(editor_dxr PRIVATE offline_dxr engine_editor engine_mesh_renderer)
+krom_editor_extension(editor_dxr RegisterDxr)
+add_executable(offline_dxr_tests EXCLUDE_FROM_ALL TestRays.cpp)
+target_link_libraries(offline_dxr_tests PRIVATE offline_dxr)

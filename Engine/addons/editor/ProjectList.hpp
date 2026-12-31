@@ -1,0 +1,52 @@
+#pragma once
+
+#include "addons/editor/EditorPreferences.hpp"
+#include "addons/editor/ProjectExamples.hpp"
+#include "core/AtomicTextFile.hpp"
+#include "core/PathUtf8.hpp"
+#include <algorithm>
+#include <fstream>
+
+namespace engine::renderer::addons::editor {
+
+inline bool RememberProjectListFolder(const std::string& folder)
+{
+    const auto directory = EditorPreferencesDirectory();
+    return !directory.empty() && WriteTextFileAtomically(directory / "project-list-folder.txt", folder);
+}
+
+inline std::string RestoreProjectListFolder(const std::filesystem::path& fallback,
+                                            const std::filesystem::path& editorDir)
+{
+    const auto directory = EditorPreferencesDirectory();
+    if (!directory.empty())
+    {
+        std::ifstream in(directory / "project-list-folder.txt", std::ios::binary);
+        std::string saved;
+        if (std::getline(in, saved) && !saved.empty())
+        {
+            std::error_code ec;
+            const auto path = PathFromUtf8(saved);
+            if (path.is_absolute() && std::filesystem::is_directory(path, ec)) return saved;
+            return PathToUtf8(fallback);
+        }
+    }
+
+    // Older versions remembered only the working copy. Recover the list
+    // from its origin until the user explicitly chooses a folder.
+    const auto last = PathFromUtf8(GetEditorPreferences().lastProject);
+    if (last.is_absolute())
+    {
+        std::ifstream origin(last.parent_path() / "editor/example-source.txt");
+        std::string name;
+        if (std::getline(origin, name))
+        {
+            const auto names = project_examples::Available(editorDir);
+            if (std::find(names.begin(), names.end(), name) != names.end())
+                return PathToUtf8((project_examples::Root(editorDir) / "projects").make_preferred());
+        }
+    }
+    return PathToUtf8(fallback);
+}
+
+} // namespace engine::renderer::addons::editor

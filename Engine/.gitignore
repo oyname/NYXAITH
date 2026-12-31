@@ -1,0 +1,13 @@
+/shader_artifacts/
+/UserAddons.txt
+/UserAddons/
+/build/
+/out/
+/.vs/
+*.user
+*.pdb
+*.obj
+*.log
+imgui.ini
+/projects/
+/Core/

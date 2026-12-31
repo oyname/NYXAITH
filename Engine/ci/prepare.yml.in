@@ -1,0 +1,33 @@
+name: Prepare local release
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Component to package after successful validation
+        required: true
+        type: choice
+        options: [editor, sdk]
+permissions: {}
+concurrency:
+  group: native-release
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: [self-hosted, Windows, gpu, public-build]
+    steps:
+      - name: Check revision and prepare the selected component
+        shell: python
+        env:
+          COMPONENT: ${{ inputs.component }}
+        run: |
+          import json, os, pathlib, subprocess, sys
+          sha = os.environ["GITHUB_SHA"]
+          root = pathlib.Path("build") / ("validation-" + sha)
+          receipt = json.loads((root / "verified.json").read_text())
+          if receipt["commit"] != sha or receipt["system"] != "win32" or set(receipt["backends"]) != {"dx11","dx12","vulkan"}:
+              raise SystemExit("Missing Windows validation for this commit")
+          if subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip() != sha:
+              raise SystemExit("Different checkout")
+          subprocess.run(["git","diff","--exit-code","HEAD","--","."],check=True)
+          subprocess.run([sys.executable, "-B", "Engine/tools/release.py", os.environ["COMPONENT"],
+                          "--out", root / "artifacts", "--sdk", root / "installed"], check=True)

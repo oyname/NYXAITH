@@ -1,0 +1,3 @@
+# Commands are applied only after the whole program is validated.
+toggle grid
+message {setting} | {grid_label} {grid} | {objects} {objects_label} | {selected} {selected_label}

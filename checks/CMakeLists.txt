@@ -1,0 +1,22 @@
+# Reuse original suites unchanged. Only the runner selects a subset.
+foreach(pair IN ITEMS "module_system:ModuleSystem" "jobs:Jobs" "events:Event" "ecs:ECS")
+    string(REPLACE ":" ";" fields "${pair}")
+    list(GET fields 0 file)
+    list(GET fields 1 suite)
+    add_executable(check_${file} "${CMAKE_CURRENT_LIST_DIR}/runner.cpp" "${KROM_SOURCE_DIR}/tests/test_${file}.cpp")
+    target_compile_definitions(check_${file} PRIVATE KROM_SUITE=Run${suite}Tests)
+    if(file STREQUAL "ecs")
+        target_compile_definitions(check_${file} PRIVATE KROM_ECS_TEST)
+    endif()
+    if(MSVC)
+        target_compile_options(check_${file} PRIVATE /utf-8 /permissive- /Zc:__cplusplus)
+        target_compile_definitions(check_${file} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
+    target_include_directories(check_${file} PRIVATE "${KROM_SOURCE_DIR}")
+    target_link_libraries(check_${file} PRIVATE KromCore)
+
+    set_target_properties(check_${file} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:KromCore>")
+    add_test(NAME core_${file} COMMAND check_${file})
+    set_tests_properties(core_${file} PROPERTIES TIMEOUT 120)
+endforeach()
+

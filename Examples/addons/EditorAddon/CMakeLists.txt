@@ -1,0 +1,5 @@
+if(KROM_BUILD_EDITOR)
+    add_library(catalog_example STATIC Probe.cpp)
+    target_link_libraries(catalog_example PRIVATE engine_editor engine_core)
+    krom_editor_extension(catalog_example RegisterCatalogExample)
+endif()

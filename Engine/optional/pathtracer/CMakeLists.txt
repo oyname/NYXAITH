@@ -1,0 +1,5 @@
+add_library(editor_pathtracer STATIC PathTracer.cpp)
+target_link_libraries(editor_pathtracer PRIVATE engine_editor engine_mesh_renderer engine_core)
+krom_editor_extension(editor_pathtracer RegisterOfflinePathTracer)
+add_executable(offline_path_tests EXCLUDE_FROM_ALL TestTrace.cpp)
+target_link_libraries(offline_path_tests PRIVATE engine_core)

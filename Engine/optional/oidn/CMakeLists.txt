@@ -1,0 +1,4 @@
+find_package(OpenImageDenoise 2 CONFIG REQUIRED)
+add_library(editor_oidn STATIC Denoise.cpp)
+target_link_libraries(editor_oidn PRIVATE engine_editor engine_core OpenImageDenoise)
+krom_editor_extension(editor_oidn RegisterDenoise)

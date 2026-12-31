@@ -1,0 +1,30 @@
+name: Public editor validation
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: native-release
+  cancel-in-progress: false
+jobs:
+  verify:
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        system: [Windows, Linux]
+    runs-on: [self-hosted, "${{ matrix.system }}", gpu, public-build]
+    timeout-minutes: 360
+    steps:
+      - name: Check pre-provisioned revision
+        shell: python
+        run: |
+          import os, subprocess
+          if subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip() != os.environ["GITHUB_SHA"]:
+              raise SystemExit("Runner must provide the selected checkout")
+          subprocess.run(["git","diff","--exit-code","HEAD","--","."],check=True)
+      - name: Native build and tests
+        shell: python
+        run: |
+          import os, subprocess, sys
+          subprocess.run([sys.executable, "-B", "Engine/tools/release.py", "verify",
+                          "--out", "build/validation-" + os.environ["GITHUB_SHA"]], check=True)
