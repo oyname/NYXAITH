@@ -35,7 +35,7 @@ namespace engine::platform {
 // =============================================================================
 // NullFilesystem - in-memory für Tests
 // =============================================================================
-class NullFilesystem final : public IFilesystem
+class NullFilesystem : public IFilesystem
 {
 public:
     void InjectFile(std::string path, std::vector<uint8_t> data) { m_files[std::move(path)] = std::move(data); }

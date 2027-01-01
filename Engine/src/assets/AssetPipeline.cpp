@@ -502,6 +502,10 @@ namespace engine::assets {
             {
                 return h;
             }
+            // Still missing: reported when the load failed. Materials in view ask every
+            // frame; the file is loaded as soon as it is there.
+            if (existing->state == AssetState::Failed && !stats.exists)
+                return TextureHandle::Invalid();
         }
 
         // The same file already loaded for another role: its top mip level is the
