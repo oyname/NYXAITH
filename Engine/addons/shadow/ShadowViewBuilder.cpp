@@ -174,12 +174,12 @@ void ShadowViewBuilder::BuildDirectional(const LightComponent& light,
         for (const math::Vec3& c : corners)
             radius = std::max(radius, (c - sphereCenter).Length());
 
-        // Reserve texels for center snapping and the filter footprint (the 7x7 tent
-        // reaches 3.5 texels out). Quantizing the radius prevents floating point
-        // noise from resizing a stable slice.
+        // Reserve texels for center snapping and the filter footprint (the widest
+        // tent, kShadowGrazingRadius in pbr_shadow_poisson.hlsl, reaches 5.5 texels out).
+        // Quantizing the radius prevents floating point noise from resizing a stable slice.
         const uint32_t resolution = ViewResolution(outRequest);
         radius = std::ceil(radius * 16.f) / 16.f;
-        constexpr uint32_t kBorderTexels = 10u;   // both sides together
+        constexpr uint32_t kBorderTexels = 14u;   // both sides together
         if (resolution > 4u * kBorderTexels)
             radius *= static_cast<float>(resolution) / static_cast<float>(resolution - kBorderTexels);
         const float texelSize = (2.0f * radius) / static_cast<float>(resolution);

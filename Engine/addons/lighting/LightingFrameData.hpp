@@ -34,6 +34,7 @@ struct ExtractedLight
     bool contactShadows = false; // castShadows and ShadowSettings::contactShadows
     uint8_t contactPriority = 0u;
     float shadowMaxDistance = 0.f; // ShadowSettings::maxDistance (0 without shadows)
+    bool shadowRays = false;       // ShadowMethod::Ray
     math::Vec3 areaHalfX{}, areaHalfY{};
     float packedBeam = -1.f; // negative for unrestricted emission
     float shadowStrength = 0.f;    // ShadowSettings::strength (0 without shadows)

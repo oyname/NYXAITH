@@ -1023,8 +1023,15 @@ LocalProbeIBL localProbes;
         // Over the last part of the shadow distance the cascades hand over to the
         // far shadow (or to no shadow without one) instead of ending in a hard line.
         if (type < 0.5f)
-            shadowVisibility = KromFadeSunShadow(shadowVisibility,
-                i + 1u == farShadowLightPlusOne ? farShadowVisibility : 1.0f, sunShadowFade);
+        {
+            float rayVisibility;
+            if (!(debugFlags & DBG_DISABLE_SHADOWS) &&
+                KromSunRayShadow(IN.positionCS.xy, IN.positionWS, i, rayVisibility))
+                shadowVisibility = rayVisibility;
+            else
+                shadowVisibility = KromFadeSunShadow(shadowVisibility,
+                    i + 1u == farShadowLightPlusOne ? farShadowVisibility : 1.0f, sunShadowFade);
+        }
         // Only this light receives its own contact visibility.
         if (!(debugFlags & DBG_DISABLE_SHADOWS))
             shadowVisibility *= KromContactVisibility(contacts, i);

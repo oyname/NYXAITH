@@ -258,7 +258,9 @@ public:
                 const int light = lighting ? SelectFarShadowLight(lighting->lights) : -1;
                 if (light >= 0)
                     params.flags |= kSurfaceCacheShadeFlagFarShadow |
-                                    (static_cast<uint32_t>(light) << kSurfaceCacheShadeFarLightShift);
+                                    (static_cast<uint32_t>(light) << kSurfaceCacheShadeFarLightShift) |
+                                    (lighting->lights[static_cast<size_t>(light)].shadowRays
+                                         ? kSurfaceCacheShadeFlagSunRays : 0u);
             }
         }
         WriteFrameParameterBlock(fc, kSurfaceCacheFrameParameterBlock, params);

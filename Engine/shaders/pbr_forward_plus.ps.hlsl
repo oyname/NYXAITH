@@ -732,6 +732,7 @@ float KromEvaluateLightShadow(uint shadowIndex, GpuLightData light, float type, 
         // (KromFadeSunShadow), the mask is too coarse for it.
         shadowStrengthSel = type < 0.5f ? KromCascadeStrength(positionWS, shadowExtra.z, shadowMeta.w) : shadowMeta.w;
         KromSelectShadowFilter(shadowLight.params);
+        gKromShadowGrazing = type < 0.5f ? KromShadowGrazing(geomN, L) : 0.0f;
     }
 
 #ifdef KROM_SHADOW_RAY
@@ -1160,8 +1161,15 @@ float4 KROM_PBR_ENTRY(PSInput IN, uint kromPrimitiveId : SV_PrimitiveID) : SV_Ta
         // Over the last part of the shadow distance the cascades hand over to the
         // far shadow (or to no shadow without one) instead of ending in a hard line.
         if (type < 0.5f)
-            shadowVisibility = KromFadeSunShadow(shadowVisibility,
-                lightIndex + 1u == farShadowLightPlusOne ? farShadowVisibility : 1.0f, sunShadowFade);
+        {
+            float rayVisibility;
+            if (!(debugFlags & DBG_DISABLE_SHADOWS) &&
+                KromSunRayShadow(IN.positionCS.xy, IN.positionWS, lightIndex, rayVisibility))
+                shadowVisibility = rayVisibility;
+            else
+                shadowVisibility = KromFadeSunShadow(shadowVisibility,
+                    lightIndex + 1u == farShadowLightPlusOne ? farShadowVisibility : 1.0f, sunShadowFade);
+        }
         // Only this light receives its own contact visibility.
         if (!(debugFlags & DBG_DISABLE_SHADOWS))
             shadowVisibility *= KromContactVisibility(contacts, lightIndex);
@@ -1521,6 +1529,8 @@ MaskOutput main(float4 positionCS : SV_POSITION)
         const uint lightIndex = (uint)(shadowLights[shadowIndex].meta.x + 0.5f);
         const GpuLightData light = forwardPlusLights[lightIndex];
         const float type = light.params.w;
+        if (type < 0.5f && KromSunTraced(lightIndex))
+            continue;   // the opaque pass takes its rays (KromSunRayShadow)
         if (type > 2.5f)
         {
             KromRect panel = KromAreaRect(light.positionWS.xyz - positionWS, light.directionWS, light.params.xyz, light.positionWS.w);

@@ -517,7 +517,10 @@ float4 main(PSInput IN) : SV_Target
                         shadowLightMeta[shadowIndex].w,
                         shadowViewRect[firstViewIndex], shadowViewProjArray[firstViewIndex]);
                 }
-                if (sunFade > 0.0f)
+                float rayVisibility;
+                if (type < 0.5f && KromSunRayShadow(IN.positionCS.xy, IN.positionWS, i, rayVisibility))
+                    shadowVisibility = rayVisibility;
+                else if (sunFade > 0.0f)
                     shadowVisibility = KromFadeSunShadow(shadowVisibility, farVisibility, sunFade);
                 break;
             }

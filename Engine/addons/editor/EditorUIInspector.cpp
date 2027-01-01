@@ -2379,7 +2379,6 @@ static void DrawLightSection(EditorFrameContext& ctx, EntityID entity)
             }
         }
 
-        if (light->type != LightType::Directional)
         {
             const char* methods[] = { Translate("light.shadow_method_map"), Translate("light.shadow_method_ray") };
             int method = static_cast<int>(std::min<uint8_t>(static_cast<uint8_t>(light->shadowSettings.method), kShadowMethodMax));

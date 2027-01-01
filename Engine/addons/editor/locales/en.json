@@ -1510,7 +1510,7 @@
   "light.shadow_method": "Method",
   "light.shadow_method_map": "Map",
   "light.shadow_method_ray": "Ray",
-  "light.shadow_method_tip": "Map: shadows from the shadow map\nRay (experimental): rays through the scene, softer with the light size",
+  "light.shadow_method_tip": "Map: shadows from the shadow map\nRay (experimental): rays through the scene, softer with the light size. Sun: clean edges at every distance, needs GI and far shadows",
   "history.shadow_method": "Shadow method changed",
   "light.cascades": "Cascades",
   "light.cascade_split": "Cascade Split",

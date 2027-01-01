@@ -2191,7 +2191,8 @@ void SurfaceCacheComputePass::BuildFarShadowPass(const PassBuildContext& ctx) co
                 return;
             SurfaceCacheConstants c = MakeCacheConstants(*res, world, w, h, 0u);
             c.tlasNodeCount = world.scene->gpu.tlasNodeCount;
-            c.farShadowDistance = lighting->lights[static_cast<size_t>(light)].shadowMaxDistance;
+            c.farShadowDistance = lighting->lights[static_cast<size_t>(light)].shadowRays
+                ? 0.0f : lighting->lights[static_cast<size_t>(light)].shadowMaxDistance;
             c.farShadowStrength = lighting->lights[static_cast<size_t>(light)].shadowStrength;
             const BufferHandle cb = NextConstants(*ec.device, *res, &c, sizeof(c));
             if (!cb.IsValid())

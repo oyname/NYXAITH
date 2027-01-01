@@ -1510,7 +1510,7 @@
   "light.shadow_method": "Verfahren",
   "light.shadow_method_map": "Map",
   "light.shadow_method_ray": "Strahl",
-  "light.shadow_method_tip": "Map: Schatten aus der Shadow Map\nStrahl (experimentell): Strahlen durch die Szene, weicher mit der Lichtgröße",
+  "light.shadow_method_tip": "Map: Schatten aus der Shadow Map\nStrahl (experimentell): Strahlen durch die Szene, weicher mit der Lichtgröße. Sonne: saubere Kanten auf jede Entfernung, braucht GI und Fernschatten",
   "history.shadow_method": "Schattenverfahren geändert",
   "light.cascades": "Kaskaden",
   "light.cascade_split": "Kaskadenverteilung",

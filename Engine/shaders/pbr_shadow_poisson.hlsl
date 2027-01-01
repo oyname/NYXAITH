@@ -143,8 +143,123 @@ float KromShadowTentTaps(float2 atlasUv, float depth, float2 dDepth_dUV, float b
     return visibility;
 }
 
+// Sunlight that only grazes a surface stretches every shadow map texel along the
+// light by 1 / sin(angle), and a slanted edge of the shadow showed each row of texels
+// as a stair. The wider the tent, the smaller one row is against the ramp of the edge.
+// 0 = the filter of the light, 1 = the full width; set per light (directional only).
+static float gKromShadowGrazing = 0.0f;
+static const float kShadowGrazingStart = 0.42f;   // sin of the angle between light and surface
+static const float kShadowGrazingFull  = 0.17f;
+static const float kShadowGrazingRadius = 5.5f;   // texels
+// The receiver plane of such a surface is steeper than gKromShadowPlaneLimit allows, and
+// the outer taps then shadowed the lit surface itself: slack per texel of distance, in
+// plane limits. A higher limit instead made the triangles of curved surfaces visible.
+// It follows the slope of the surface (Dou et al. 2014, "Adaptive Depth Bias for Shadow
+// Maps"); the upper end keeps an occluder close behind a crest from being skipped.
+static const float kShadowGrazingSlack    = 1.2f;
+static const float kShadowGrazingSlackMax = 2.5f;
+
+float KromShadowGrazing(float3 normalWS, float3 toLight)
+{
+    return 1.0f - smoothstep(kShadowGrazingFull, kShadowGrazingStart, abs(dot(normalWS, toLight)));
+}
+
+// A tent mixes light into points that are in shadow themselves, half of its width deep
+// (the inner penumbra). Where a slope turns away from the sun, its own far side is the
+// occluder and the light grazes the slope, so that half became a bright band of some
+// metres next to the terminator. There the penumbra lies only outside the shadow, as with
+// Smoothies (Chan, Durand 2003) and penumbra maps (Wyman, Hansen 2003).
+// Both sides of such a crest fall away from the light at about the same slope, so within
+// the filter radius its far side is at most 2 * slope * radius nearer to the light than the
+// receiver. Occluders further away keep the whole penumbra.
+static const float kShadowCrestNear   = 2.5f;    // blocker distance / (slope * radius)
+static const float kShadowCrestFar    = 3.5f;
+// Highest slope that counts, in plane limits. The slope comes from single triangles and
+// jumps between them where the light grazes them; the edge of a far shadow became hard there.
+static const float kShadowCrestSlopeMax = 3.0f;
+static const float kShadowCrestCentre = 0.65f;   // above 0.5: the outline of a crest is curved
+
+// Share of the filter, in tent weight, that such occluders must cover. Not their mean
+// distance: a far slope that shadows the crest as well hid it. A few texels do not count.
+static const float kShadowCrestShareMin  = 0.05f;
+static const float kShadowCrestShareFull = 0.20f;
+
+// 1 for texels whose occluder is near enough to be the far side of a crest.
+float4 KromShadowCrestTap(float4 stored, float receiverDepth, float reach)
+{
+    return 1.0f - smoothstep(kShadowCrestNear, kShadowCrestFar, (receiverDepth - stored) / max(reach, 1e-12f));
+}
+
+float KromShadowCrestPenumbra(float visibility, float crestShare)
+{
+    const float crest = smoothstep(kShadowCrestShareMin, kShadowCrestShareFull, crestShare)
+                      * smoothstep(0.0f, 0.15f, gKromShadowGrazing);
+    return lerp(visibility, saturate((visibility - kShadowCrestCentre) / (1.0f - kShadowCrestCentre)), crest);
+}
+
+// Which of the four texels around a corner are lit (order of Gather).
+float4 KromShadowWideTap(float2 corner, float2 texelPos, float2 depthPerTexel, float receiverDepth, float4 tile,
+                         float texel, out float4 stored)
+{
+    const float2 offset = corner - texelPos;
+    const float limit = gKromShadowPlaneLimit * max(length(offset), 1.0f);
+    const float slope = length(depthPerTexel) / max(gKromShadowPlaneLimit, 1e-12f);
+    const float slack = clamp(slope - 1.0f, kShadowGrazingSlack, kShadowGrazingSlackMax);
+    const float depthRef = receiverDepth + clamp(dot(depthPerTexel, offset), -limit, limit)
+                         - limit * slack * gKromShadowGrazing;
+    stored = shadowMap.GatherRed(sPoint, clamp(corner, tile.xy, tile.zw) * texel);
+    return step(depthRef, stored);
+}
+
+// A tent of any radius (texels) up to kShadowGrazingRadius, every texel weighted on its
+// own: it changes evenly with the position and the radius, without noise.
+float KromShadowTentWide(float2 atlasUv, float depth, float2 dDepth_dUV, float baseBias, float4 atlasRect, float radius)
+{
+    const float texel = max(shadowTexelSize, 1e-8f);
+    const float2 texelPos = atlasUv / texel;
+    const float4 tile = float4(atlasRect.xy / texel + 1.0f, (atlasRect.xy + atlasRect.zw) / texel - 1.0f);
+    const float2 depthPerTexel = dDepth_dUV * texel;
+    const float receiverDepth = depth - baseBias;
+
+    // Most of the image is no edge: 4 x 4 reads over the whole kernel first.
+    const float2 nearest = floor(texelPos + 0.5f);
+    float some = 0.0f;
+    float4 stored;
+    [loop] for (uint i = 0u; i < 16u; ++i)
+        some += dot(KromShadowWideTap(nearest + 3.0f * float2(i & 3u, i >> 2u) - 4.0f,
+                                      texelPos, depthPerTexel, receiverDepth, tile, texel, stored), 1.0f);
+    [branch] if (some < 0.5f || some > 63.5f)
+        return some > 32.0f ? 1.0f : 0.0f;
+
+    const int reach = (int)ceil(radius * 0.5f);
+    const float2 centre = floor(texelPos * 0.5f) * 2.0f + 1.0f;   // corner between four texels
+    const float crestReach = min(length(depthPerTexel), kShadowCrestSlopeMax * gKromShadowPlaneLimit) * radius;
+    float lit = 0.0f, all = 0.0f, crest = 0.0f;
+    [loop] for (int y = -reach; y <= reach; ++y)
+    [loop] for (int x = -reach; x <= reach; ++x)
+    {
+        const float2 corner = centre + 2.0f * float2(x, y);
+        const float2 wx = max(radius - abs(corner.x - texelPos.x + float2(-0.5f, 0.5f)), 0.0f);
+        const float2 wy = max(radius - abs(corner.y - texelPos.y + float2(-0.5f, 0.5f)), 0.0f);
+        const float4 w = float4(wx.x * wy.y, wx.y * wy.y, wx.y * wy.x, wx.x * wy.x);   // order of Gather
+        const float total = w.x + w.y + w.z + w.w;
+        [branch] if (total > 0.0f)
+        {
+            const float4 tap = KromShadowWideTap(corner, texelPos, depthPerTexel, receiverDepth, tile, texel, stored);
+            lit += dot(w, tap);
+            crest += dot(w * (1.0f - tap), KromShadowCrestTap(stored, depth, crestReach));
+            all += total;
+        }
+    }
+    return KromShadowCrestPenumbra(lit / max(all, 1e-6f), crest / max(all, 1e-6f));
+}
+
 float SampleShadowTent(float2 atlasUv, float depth, float2 dDepth_dUV, float baseBias, float4 atlasRect, uint quality)
 {
+    [branch]
+    if (gKromShadowGrazing > 0.0f)
+        return KromShadowTentWide(atlasUv, depth, dDepth_dUV, baseBias, atlasRect,
+                                  lerp((float)quality + 1.0f, kShadowGrazingRadius, gKromShadowGrazing));
     [branch]
     if (quality == 2u)
         return KromShadowTentTaps(atlasUv, depth, dDepth_dUV, baseBias, atlasRect, 2u);
