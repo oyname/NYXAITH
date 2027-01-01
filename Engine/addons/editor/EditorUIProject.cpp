@@ -1210,8 +1210,9 @@ static void SnapValueCombo(const char* id, float& value, const float* steps, siz
     }
 }
 
-// The editor logo spans menu bar and toolbar; both bars leave room for it on its side.
-static constexpr float kEditorLogoMargin = 5.f;
+// The editor logo sits centred in a square cell beside menu bar and toolbar, both of
+// which start at its edge. kEditorLogoSize is the longer side of the visible logo.
+static constexpr float kEditorLogoSize = 44.f;
 static constexpr bool kEditorLogoOnRight = false;
 
 static const AssetBrowserState::Icon* GetEditorLogo(EditorFrameContext& ctx)
@@ -1223,19 +1224,10 @@ static const AssetBrowserState::Icon* GetEditorLogo(EditorFrameContext& ctx)
     return logo.imguiId ? &logo : nullptr;
 }
 
-static float EditorLogoHeight()
-{
-    return (kEditorTopHeight - 2.f * kEditorLogoMargin) * ImGui::GetStyle().FontScaleMain;
-}
-
 // Horizontal space reserved for the logo at the left edge (0 without logo).
 static float EditorLogoReserve(EditorFrameContext& ctx)
 {
-    const auto* logo = GetEditorLogo(ctx);
-    if (!logo)
-        return 0.f;
-    const float uiScale = ImGui::GetStyle().FontScaleMain;
-    return EditorLogoHeight() * logo->aspect + 2.f * kEditorLogoMargin * uiScale + 4.f * uiScale;
+    return GetEditorLogo(ctx) ? kEditorTopHeight * ImGui::GetStyle().FontScaleMain : 0.f;
 }
 
 static void DrawEditorLogo(EditorFrameContext& ctx)
@@ -1245,20 +1237,22 @@ static void DrawEditorLogo(EditorFrameContext& ctx)
         return;
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     const float uiScale = ImGui::GetStyle().FontScaleMain;
-    const float height = EditorLogoHeight();
     const float reserve = EditorLogoReserve(ctx);
     const float areaX = kEditorLogoOnRight ? viewport->Pos.x + viewport->Size.x - reserve : viewport->Pos.x;
     const ImVec2 areaMin(areaX, viewport->Pos.y);
     const ImVec2 areaMax(areaX + reserve, viewport->Pos.y + kEditorTopHeight * uiScale);
-    // The extra 4px gap of the reserve sits on the side facing the bars.
-    const float logoX = kEditorLogoOnRight ? areaMax.x - kEditorLogoMargin * uiScale - height * logo->aspect
-                                           : areaMin.x + kEditorLogoMargin * uiScale;
-    const ImVec2 min(logoX, viewport->Pos.y + kEditorLogoMargin * uiScale);
-    const ImVec2 max(min.x + height * logo->aspect, min.y + height);
+    // Centred by what is visible: the image file may have uneven transparent borders.
+    const float uSize = logo->uvMax[0] - logo->uvMin[0], vSize = logo->uvMax[1] - logo->uvMin[1];
+    const float aspect = logo->aspect * uSize / vSize;
+    const float side = kEditorLogoSize * uiScale;
+    const ImVec2 size(aspect >= 1.f ? side : side * aspect, aspect >= 1.f ? side / aspect : side);
+    const ImVec2 min(std::round((areaMin.x + areaMax.x - size.x) * 0.5f), std::round((areaMin.y + areaMax.y - size.y) * 0.5f));
+    const ImVec2 max(min.x + size.x, min.y + size.y);
     // Foreground list: the logo overlaps two separate windows (menu bar and toolbar).
     ImDrawList* drawList = ImGui::GetForegroundDrawList(const_cast<ImGuiViewport*>(viewport));
     drawList->AddRectFilled(areaMin, areaMax, ImGui::GetColorU32(theme::kWindowBg));
-    drawList->AddImage(reinterpret_cast<ImTextureID>(logo->imguiId), min, max);
+    drawList->AddImage(reinterpret_cast<ImTextureID>(logo->imguiId), min, max,
+                       ImVec2(logo->uvMin[0], logo->uvMin[1]), ImVec2(logo->uvMax[0], logo->uvMax[1]));
 }
 
 static void DrawEditorToolbar(EditorFrameContext& ctx)

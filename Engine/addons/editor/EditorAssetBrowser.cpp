@@ -2440,6 +2440,29 @@ void LoadEditorIconsImpl(EditorFrameContext& ctx, AssetBrowserState& browser)
     };
 
     loadIcon(browser.icons.editorLogo,     {"editorlogo.png"});
+    // The visible part of the logo, so it can be centred whatever border the file has.
+    if (const auto logoPath = editorDir / "editorlogo.png"; browser.icons.editorLogo.imguiId)
+        if (const auto* logo = ctx.registry.textures.Get(ctx.assetPipeline->LoadTexture(PathToUtf8(logoPath)));
+            logo && logo->format == assets::TextureFormat::RGBA8_UNORM &&
+            logo->pixelData.size() >= static_cast<size_t>(logo->width) * logo->height * 4u)
+        {
+            uint32_t x0 = logo->width, y0 = logo->height, x1 = 0u, y1 = 0u;
+            for (uint32_t y = 0u; y < logo->height; ++y)
+                for (uint32_t x = 0u; x < logo->width; ++x)
+                    if (logo->pixelData[(static_cast<size_t>(y) * logo->width + x) * 4u + 3u] > 32u)
+                    {
+                        x0 = std::min(x0, x); x1 = std::max(x1, x + 1u);
+                        y0 = std::min(y0, y); y1 = std::max(y1, y + 1u);
+                    }
+            if (x1 > x0 && y1 > y0)
+            {
+                auto& icon = browser.icons.editorLogo;
+                icon.uvMin[0] = static_cast<float>(x0) / static_cast<float>(logo->width);
+                icon.uvMin[1] = static_cast<float>(y0) / static_cast<float>(logo->height);
+                icon.uvMax[0] = static_cast<float>(x1) / static_cast<float>(logo->width);
+                icon.uvMax[1] = static_cast<float>(y1) / static_cast<float>(logo->height);
+            }
+        }
     loadIcon(browser.icons.folder,         {"folder.png", "file.png"});
     loadIcon(browser.icons.scene,          {"scene.png"});
     loadIcon(browser.icons.cppSource,      {"cpp.png"});
