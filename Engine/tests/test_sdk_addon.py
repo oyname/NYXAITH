@@ -21,7 +21,6 @@ def developer(sdk, out):
     contract = out / "kit/include"
     contract.mkdir(parents=True)
     shutil.copyfile(sdk / "include/EditorAddon.h", contract / "EditorAddon.h")
-    shutil.copyfile(sdk / "Examples/addons/EDITOR_PACKAGES.md", out / "README.md")
     template = sdk / "Examples/addons/SceneMeter"
     for release, ver in (("V1", "1.0.0"), ("V2", "1.1.0")):
         src = out / release / "src"

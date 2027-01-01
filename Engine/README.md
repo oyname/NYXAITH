@@ -16,7 +16,7 @@ Select the interface language in the launcher or under **Edit → Editor Setting
 
 ## Add-ons
 
-**Tools → Add-ons → Packages** installs native and script packages without rebuilding the editor. See the [package guide](doc/EDITOR_PACKAGES.md) for the public header, examples, update and recovery.
+**Tools → Add-ons → Packages** installs native and script packages without rebuilding the editor. The public header is [EditorAddon.h](include/EditorAddon.h), examples are in [Examples/addons](../Examples/addons).
 
 **Tools → Add-ons → Engine and development** controls compiled modules. The catalog shows build status, live usage and planned profiles. Hover over names for details. Diagnostics list unavailable modules. Installed SDKs expose a read-only build configuration.
 

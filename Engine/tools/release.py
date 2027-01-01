@@ -328,7 +328,7 @@ def pack(source, out, kind, sdk):
                     "bin/krom_addon_host.exe", "bin/Addons/SceneMeter/SceneMeter.dll", "bin/Addons/SceneMeter/addon.manifest",
                     "bin/Addons/ViewTools/addon.manifest", "bin/Addons/ViewTools/ViewTools.kas"}
         if kind == "sdk":
-            required.update({"Examples/addons/SceneMeter/SceneMeter.cpp", "Examples/addons/EDITOR_PACKAGES.md"})
+            required.add("Examples/addons/SceneMeter/SceneMeter.cpp")
         if kind == "editor":
             # The editor requires the SDK to build and export projects.
             required.update(f"bin/nyxaith_editor_{api}.exe" for api in ("dx11", "dx12", "vulkan"))

@@ -2783,7 +2783,7 @@ bool KromEditorApp::Initialize(const KromEditorAppConfig& config)
             const auto script = root / "tools/web_export.py";
             if (python.empty() || !std::filesystem::exists(script))
             {
-                ReportScriptBuildError("WebGPU SDK: " + PathToUtf8(root / "doc/WEBGPU.md"));
+                ReportScriptBuildError("WebGPU: Python 3 or " + PathToUtf8(script) + " is missing");
                 return false;
             }
             const auto bindings = renderer::addons::editor::RefreshCppScriptProject(*m_editorFrameCtx);

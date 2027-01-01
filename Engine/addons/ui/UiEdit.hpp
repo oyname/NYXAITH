@@ -82,7 +82,7 @@ bool MatchUiSizes(UiLayout& layout, const std::vector<std::string>& paths, UiDir
 
 // --- Operations in JSON (MCP) ----------------------------------------------------
 // All or nothing: with an error the layout stays as it was. created gets the paths
-// of added and duplicated elements. The format is described in doc/MCP.md (ui_edit).
+// of added and duplicated elements. Used by the MCP tool ui_edit.
 bool ApplyUiOperations(UiLayout& layout, const serialization::JsonValue& operations, const UiEditSpace& space,
                        std::vector<std::string>& created, std::string& error);
 

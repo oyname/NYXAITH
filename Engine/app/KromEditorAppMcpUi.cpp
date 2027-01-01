@@ -1,7 +1,7 @@
 // =============================================================================
 // KROM Engine - app/KromEditorAppMcpUi.cpp
 //
-// Editor MCP tools for game UI layouts (*.kui, doc/MCP.md): ui_get reads a layout
+// Editor MCP tools for game UI layouts (*.kui): ui_get reads a layout
 // with the rectangles it gets on a screen and its problems, ui_preview draws it for
 // any resolution with the code the game uses, ui_edit changes it in the UI window like
 // the user does (one undo step per call; needs "Allow Scene Changes"), ui_input uses the
