@@ -471,6 +471,27 @@ void TestCullFreezeDecision(test::TestContext& ctx)
     CHECK(ctx, !f.freeze && f.runUpdate && !f.frozenValid);
 }
 
+void TestCullFrozenSet(test::TestContext& ctx)
+{
+    using namespace engine::renderer::addons::forward;
+    // A box of +-10 around the origin as the frozen frustum.
+    const float planes[6][4] = { { 1, 0, 0, 10 }, { -1, 0, 0, 10 }, { 0, 1, 0, 10 },
+                                 { 0, -1, 0, 10 }, { 0, 0, 1, 10 }, { 0, 0, -1, 10 } };
+    const float one[3] = { 1, 1, 1 };
+    const float inside[3] = { 0, 0, 0 }, edge[3] = { 10.5f, 0, 0 }, outside[3] = { 0, 0, -12 };
+    CHECK(ctx, GpuCullBoxInPlanes(inside, one, planes));
+    CHECK(ctx, GpuCullBoxInPlanes(edge, one, planes));
+    CHECK(ctx, !GpuCullBoxInPlanes(outside, one, planes));
+    // Looking a slot up neither maps the key nor keeps the slot alive.
+    GpuCullSlotMap slots;
+    bool isNew = false;
+    CHECK(ctx, slots.Find(7u) == ~0u && slots.Size() == 0u);
+    const uint32_t slot = slots.Acquire(7u, 1u, isNew);
+    CHECK(ctx, slots.Find(7u) == slot);
+    slots.Evict(2u + GpuCullSlotMap::kStaleFrames);
+    CHECK(ctx, slots.Find(7u) == ~0u);
+}
+
 void TestCullShadersCompile(test::TestContext& ctx)
 {
     const bool dxc = !FindShaderTool(ShaderTool::Dxc).path.empty();
@@ -1486,6 +1507,7 @@ int RunGpuDrawTests()
          .Add("Occlusion: stable slots when the list changes", TestCullSlotMapping)
          .Add("Occlusion: buffer sizes are whole elements", TestCullBufferBytes)
          .Add("Occlusion: freeze and reset", TestCullFreezeDecision)
+         .Add("Occlusion: frozen set", TestCullFrozenSet)
          .Add("Occlusion: culling shaders compile (Vulkan, DX11)", TestCullShadersCompile)
          .Add("Meshlets: frustum planes of the view", TestMeshletFrustumPlanes)
          .Add("Meshlets: cone rules (cutoff 1, mirrored, scaled, culling modes)", TestMeshletConeRules)
