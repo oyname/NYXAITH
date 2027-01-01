@@ -57,6 +57,15 @@ struct EditorWindowEntry
     bool only3D = false;
 };
 
+// A command in the menu bar at a path of its own: "Tools/..." goes into the Tools
+// menu, any other first part becomes a menu before Help. Every "/" opens a submenu.
+struct EditorMenuCommand
+{
+    std::string path;
+    std::function<void()> run;
+    bool checked = false;
+};
+
 // One entry of the hierarchy's "Create" menu. create makes the entity as one
 // undo step (CreateEditorEntity) and returns it; parent may be NULL_ENTITY.
 struct EditorCreateEntry
@@ -133,6 +142,7 @@ public:
 
     virtual void AppendAddComponentEntries(std::vector<EditorAddComponentEntry>&) {}
     virtual void AppendWindowEntries(std::vector<EditorWindowEntry>&) {}
+    virtual void AppendMenuCommands(std::vector<EditorMenuCommand>&) {}
 
     // Inspector sections for one selected entity, below the built-in ones.
     // Use EditorComponentHeader so they look like every other section.

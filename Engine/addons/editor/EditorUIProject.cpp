@@ -25,6 +25,7 @@
 #include <array>
 #include <cstdio>
 #include <initializer_list>
+#include <set>
 #include <string_view>
 #include <unordered_map>
 #include <functional>
@@ -854,6 +855,63 @@ static void DrawExtensionWindows(const std::vector<EditorWindowEntry>& windows, 
         label += "###" + window.labelKey;
         ImGui::MenuItem(label.c_str(), nullptr, window.open);
     }
+}
+
+// Entries below one menu; `offset` is where their paths continue.
+static void DrawMenuCommands(const std::vector<const EditorMenuCommand*>& commands, size_t offset)
+{
+    std::set<std::string> drawn;
+    for (const auto* command : commands)
+    {
+        const size_t slash = command->path.find('/', offset);
+        if (slash == std::string::npos)
+        {
+            const std::string label = command->path.substr(offset) + "###command:" + command->path;
+            if (ImGui::MenuItem(label.c_str(), nullptr, command->checked, static_cast<bool>(command->run)))
+                command->run();
+            continue;
+        }
+        const std::string group = command->path.substr(0, slash + 1u);
+        if (!drawn.insert(group).second)
+            continue;
+        if (!ImGui::BeginMenu((command->path.substr(offset, slash - offset) + "###group:" + group).c_str()))
+            continue;
+        std::vector<const EditorMenuCommand*> inside;
+        for (const auto* other : commands)
+            if (other->path.starts_with(group))
+                inside.push_back(other);
+        DrawMenuCommands(inside, slash + 1u);
+        ImGui::EndMenu();
+    }
+}
+
+// The commands of all extensions: those of the Tools menu, or the menus of their own.
+static void DrawExtensionCommands(bool toolsMenu)
+{
+    constexpr std::string_view tools = "Tools/";
+    std::vector<EditorMenuCommand> commands;
+    for (const auto& extension : EditorExtensions())
+        extension->AppendMenuCommands(commands);
+    std::vector<const EditorMenuCommand*> shown;
+    for (const auto& command : commands)
+        // A command without a menu would be a lone button in the menu bar.
+        if ((command.path.starts_with(tools) || command.path.find('/') == std::string::npos) == toolsMenu)
+            shown.push_back(&command);
+    if (!toolsMenu)
+    {
+        DrawMenuCommands(shown, 0u);
+        return;
+    }
+    if (shown.empty())
+        return;
+    ImGui::Separator();
+    std::vector<const EditorMenuCommand*> direct;
+    for (const auto* command : shown)
+        if (!command->path.starts_with(tools))
+            direct.push_back(command);
+    std::erase_if(shown, [&](const auto* command) { return !command->path.starts_with(tools); });
+    DrawMenuCommands(direct, 0u);
+    DrawMenuCommands(shown, tools.size());
 }
 
 // Shading modes and renderer diagnostics are mutually exclusive.
@@ -3891,6 +3949,7 @@ void DrawFileMenuBar(EditorFrameContext& ctx)
             ImGui::Separator();
             DrawExtensionWindows(windows, EditorWindowMenu::Tools);
             ImGui::MenuItem(LocalizedLabel("assistant.title", ICON_LC_SPARKLES "  ").c_str(), nullptr, &ctx.state.showAssistant);
+            DrawExtensionCommands(true);
             ImGui::EndMenu();
         }
 
@@ -3908,6 +3967,8 @@ void DrawFileMenuBar(EditorFrameContext& ctx)
             DrawViewportDiagnostics(ctx);
             ImGui::EndMenu();
         }
+
+        DrawExtensionCommands(false);
 
         if (ImGui::BeginMenu(LocalizedLabel("menu.help").c_str()))
         {

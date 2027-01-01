@@ -27,7 +27,7 @@ GI is off in new projects. Turn it on in the project settings under **Rendering 
 | Reuse assets | Import glTF or GLB models, edit materials and turn groups of objects into prefabs. |
 | Create 2D gameplay | Use the sprite, animation and UI editors. |
 | Inspect rendering | Open **Debugging → Profiler** for GPU timings and render graph dependencies. Press **F1** in the scene view to return to normal shading. |
-| Extend the editor | Manage packages in **Tools → Add-ons** or start from the examples in [`Examples/addons`](Examples/addons). |
+| Extend the editor | Write your own windows and menu entries in C++ inside the project: [editor tools](Engine/README.md#editor-tools). Manage packages in **Tools → Add-ons** or start from the examples in [`Examples/addons`](Examples/addons). |
 | Export a game | Choose the start scene and build order in **Project → Scenes and Build**. |
 
 This source distribution includes the engine, editor, SDK build tools and developer add-ons.

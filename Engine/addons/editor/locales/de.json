@@ -2952,6 +2952,18 @@
   "shadow2d.form_default": "Form: Bild-Rechteck oder feste Kacheln (lila umrandet).",
   "shadow2d.self": "Eigener Schatten",
   "shadow2d.self_tip": "An: das Objekt verdunkelt auch sein eigenes Bild, nur die dem Licht zugewandte Kante bleibt hell. Aus: nur was dahinter liegt, wird dunkel.",
-  "history.edit_shadow_caster_2d": "Schattenwerfer 2D ändern"
+  "history.edit_shadow_caster_2d": "Schattenwerfer 2D ändern",
+  "editor_tools.menu": "Projektwerkzeuge",
+  "editor_tools.new": "Neues Werkzeug (C++)",
+  "editor_tools.terrain": "Terrain-Editor hinzufügen",
+  "editor_tools.level": "Level-Editor hinzufügen",
+  "editor_tools.rebuild": "Neu kompilieren",
+  "editor_tools.drop_file": "Datei hierher ziehen",
+  "editor_tools.failed": "{value}. Das Werkzeug wurde geschlossen.",
+  "editor_tools.nothing_registered": "In Assets/Editor ist kein Werkzeug angemeldet. Dafür gibt es NYX_EDITOR_WINDOW, NYX_EDITOR_COMMAND und NYX_EDITOR_INSPECTOR.",
+  "editor_tools.build_failed": "Die Werkzeuge in Assets/Editor ließen sich nicht kompilieren. Näheres in der Konsole.",
+  "editor_tools.create_failed": "Das Werkzeug konnte nicht angelegt werden: ",
+  "editor_tools.created": "Angelegt: Assets/Editor/{value}",
+  "editor_tools.exists": "Schon im Projekt: Assets/Editor/{value}",
+  "editor_tools.loaded": "Projektwerkzeuge geladen."
 }
-

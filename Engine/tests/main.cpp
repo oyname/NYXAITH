@@ -41,6 +41,9 @@ int RunProbeTests();
 int RunPostProcessTests();
 int RunUiTests();
 int RunEditorCommandTests();
+#ifdef KROM_TESTS_HAVE_SCRIPT_MODULES
+int RunEditorToolTests();
+#endif
 int RunEditorCloseTests();
 int RunGiTests();
 int RunHiZTests();
@@ -89,6 +92,9 @@ int main(int argc, char** argv)
 #endif
         failed += RunPrefabTests();
         failed += RunEditorCommandTests();
+#ifdef KROM_TESTS_HAVE_SCRIPT_MODULES
+        failed += RunEditorToolTests();
+#endif
         return failed;
     }
 #endif
@@ -183,6 +189,9 @@ int main(int argc, char** argv)
     failures += RunUiTests();
 #if defined(KROM_TESTS_HAVE_EDITOR)
     failures += RunEditorCommandTests();
+#ifdef KROM_TESTS_HAVE_SCRIPT_MODULES
+    failures += RunEditorToolTests();
+#endif
 #endif
 #if defined(KROM_TESTS_HAVE_EDITOR)
     failures += RunEditorCloseTests();

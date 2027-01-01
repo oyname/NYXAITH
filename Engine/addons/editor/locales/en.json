@@ -2952,6 +2952,18 @@
   "shadow2d.form_default": "Form: picture rectangle or solid tiles (purple outline).",
   "shadow2d.self": "Self shadow",
   "shadow2d.self_tip": "On: the object darkens its own picture too, only the edge facing the light stays bright. Off: only what lies behind gets dark.",
-  "history.edit_shadow_caster_2d": "Edit Shadow Caster 2D"
+  "history.edit_shadow_caster_2d": "Edit Shadow Caster 2D",
+  "editor_tools.menu": "Project Tools",
+  "editor_tools.new": "New Tool (C++)",
+  "editor_tools.terrain": "Add Terrain Editor",
+  "editor_tools.level": "Add Level Editor",
+  "editor_tools.rebuild": "Compile Again",
+  "editor_tools.drop_file": "Drop a file here",
+  "editor_tools.failed": "{value}. The tool was closed.",
+  "editor_tools.nothing_registered": "No tool is registered in Assets/Editor. Use NYX_EDITOR_WINDOW, NYX_EDITOR_COMMAND or NYX_EDITOR_INSPECTOR.",
+  "editor_tools.build_failed": "The project's tools in Assets/Editor could not be compiled. See the console.",
+  "editor_tools.create_failed": "The tool could not be created: ",
+  "editor_tools.created": "Created: Assets/Editor/{value}",
+  "editor_tools.exists": "Already in the project: Assets/Editor/{value}",
+  "editor_tools.loaded": "Project tools loaded."
 }
-

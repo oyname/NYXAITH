@@ -8,11 +8,37 @@ This directory contains the editor, renderer, runtime and add-ons. Build from th
 |---|---|
 | View | Show panels or reset the layout |
 | Edit | Undo, redo, 2D settings and editor preferences |
-| Tools | Animation, controllers, UI, particles, sprites, add-ons and assistant |
+| Tools | Animation, controllers, UI, particles, sprites, add-ons, assistant and the project's own tools |
 | Debugging | Normal view (F1), console, profiler, GPU diagnostics and FPS statistics |
 | Layers button in the viewport | Shading, overlays, bookmarks, previews, on-demand rendering and supported rendering tools |
 
 Select the interface language in the launcher or under **Edit → Editor Settings → General → Interface Language**. The catalogs are [en.json](addons/editor/locales/en.json) and [de.json](addons/editor/locales/de.json). CMake embeds them in the editor. After editing a catalog, run `python -B tests/test_locales.py` and rebuild.
+
+## Editor tools
+
+A project can extend the editor with its own windows, menus and inspector sections, for example a terrain or level editor. The editor itself is not rebuilt.
+
+1. Choose **Tools → Project Tools → New Tool (C++)**. The editor creates `Assets/Editor/MyTool.cpp`.
+2. Open the new menu **My Tools**.
+3. Change the file and save it. The editor compiles and reloads the tools, open windows stay open. Compiler errors appear in the console and the previous version keeps running.
+
+**Add Terrain Editor** and **Add Level Editor** in the same menu copy two complete tools into the project as a starting point.
+
+```cpp
+#include "nyx_editor.h"
+
+class Hello final : public Nyx::Editor::Window
+{
+    void OnGui(Nyx::Editor::IEditor& editor, Nyx::Editor::IGui& gui) override
+    {
+        if (gui.Button("Create an object"))
+            editor.Create("Object", {0.f, 1.f, 0.f});
+    }
+};
+NYX_EDITOR_WINDOW(Hello, "My Tools/Hello")
+```
+
+[nyx_editor.h](include/nyx_editor.h) describes all functions: widgets, mouse and helper lines in the scene, objects, components, project files, meshes and undo. Exported games do not contain the tools. Opening a project runs its tools, so open only projects you trust.
 
 ## Add-ons
 

@@ -296,6 +296,12 @@ private:
     bool BeginEditorPlay();
     bool ReloadProjectScriptModule(bool reportMissing = false);
     bool CheckScriptEngineLibraries(std::string& error) const;
+    // The project's own editor tools (Assets/Editor): builds and loads them when a
+    // file has changed. Each frame outside of Play and scene loading.
+    void PollEditorTools(float deltaSeconds);
+    void LoadEditorToolModule();
+    void UnloadEditorToolModule();
+    void CreateEditorTool(const std::string& templateName);
     void ReportScriptBuildError(const std::string& error);
     [[nodiscard]] bool RejectUnavailableSdkBuild();
     void PrepareGameUi(renderer::IDevice& device, renderer::FramePipelineCallbacks& callbacks);
@@ -359,6 +365,10 @@ private:
     ecs::ComponentMetaRegistry m_componentRegistry;
     // Muss laenger leben als World und Registry; Shutdown loest beide vorher ab.
     ScriptModuleHost m_scriptModule;
+    EditorToolModule m_editorTools;
+    EditorToolModule::Sources m_editorToolSources;   // the state last built, also when that failed
+    float m_editorToolPoll = 0.f;
+    bool m_editorToolRebuild = false;
     std::unique_ptr<ecs::World> m_world;
     TransformSystem m_transformSystem;
     BoundsSystem    m_boundsSystem;

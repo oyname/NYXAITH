@@ -249,6 +249,43 @@ function(krom_script_module_options target)
     endif()
 endfunction()
 
+# A module out of project sources (ARGN) that the editor loads: scripts or editor tools.
+function(krom_add_project_module target project_root)
+    set(_entry "${KROM_PROJECT_SUPPORT_ROOT}/addons/script/ScriptModuleEntry.cpp")
+    if(Krom_SDK_ROOT)
+        # Keep CMake's object names short in deeply nested project-local caches.
+        # An entrypoint outside this source tree otherwise adds a hash directory.
+        configure_file("${_entry}" "${CMAKE_CURRENT_BINARY_DIR}/krom_sdk_module.cpp" COPYONLY)
+        set(_entry "${CMAKE_CURRENT_BINARY_DIR}/krom_sdk_module.cpp")
+    endif()
+    krom_shorten_project_sources(_sources ${ARGN})
+    add_library(${target} SHARED EXCLUDE_FROM_ALL ${_sources} "${_entry}")
+    krom_check_object_path_length(${target})
+    krom_enable_unicode_link(${target})
+    target_include_directories(${target} PRIVATE "${project_root}"
+        "${project_root}/Assets/Scripts" "${project_root}/scripts" "${project_root}/generated")
+    target_link_libraries(${target} PRIVATE ${KROM_TARGET_NAMESPACE}engine_script)
+    target_compile_definitions(${target} PRIVATE KROM_SCRIPT_PROJECT_ROOT="${project_root}")
+    set_target_properties(${target} PROPERTIES PREFIX "")
+    krom_script_module_options(${target})
+    if(MSVC)
+        # Auch die Link-Ausgabe braucht je Build einen eigenen PDB-Namen:
+        # Debugger koennen trotz Schattenkopie die originale PDB offen halten.
+        set(_pdb_response "${CMAKE_CURRENT_BINARY_DIR}/script_pdb/${target}.rsp")
+        set(_pdb_script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WriteScriptModulePdb.cmake")
+        add_custom_command(TARGET ${target} PRE_LINK
+            COMMAND "${CMAKE_COMMAND}"
+                "-DKROM_SCRIPT_PDB_DIR=$<TARGET_FILE_DIR:${target}>"
+                "-DKROM_SCRIPT_PDB_TARGET=${target}"
+                "-DKROM_SCRIPT_PDB_RESPONSE=${_pdb_response}"
+                -P "${_pdb_script}"
+            VERBATIM)
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_pdb_script}")
+        target_link_options(${target} PRIVATE /INCREMENTAL:NO "@${_pdb_response}" /PDBALTPATH:%_PDB%)
+    endif()
+    krom_record_project_target(${target})
+endfunction()
+
 function(krom_add_project_script_module project_root)
     krom_read_project_runtime_target("${project_root}" _project)
     set(_target "krom_scripts_${_project}")
@@ -258,43 +295,25 @@ function(krom_add_project_script_module project_root)
         "${project_root}/scripts/*.cpp" "${project_root}/scripts/*.cxx"
         "${project_root}/scripts/*.h" "${project_root}/scripts/*.hpp")
     file(GLOB _bindings CONFIGURE_DEPENDS "${project_root}/generated/ScriptBindings.cpp")
-    set(_entry "${KROM_PROJECT_SUPPORT_ROOT}/addons/script/ScriptModuleEntry.cpp")
-    if(Krom_SDK_ROOT)
-        # Keep CMake's object names short in deeply nested project-local caches.
-        # An entrypoint outside this source tree otherwise adds a hash directory.
-        configure_file("${_entry}" "${CMAKE_CURRENT_BINARY_DIR}/krom_sdk_module.cpp" COPYONLY)
-        set(_entry "${CMAKE_CURRENT_BINARY_DIR}/krom_sdk_module.cpp")
-    endif()
-    krom_shorten_project_sources(_scripts ${_scripts} ${_bindings})
-    add_library(${_target} SHARED EXCLUDE_FROM_ALL ${_scripts} "${_entry}")
-    krom_check_object_path_length(${_target})
-    krom_enable_unicode_link(${_target})
-    target_include_directories(${_target} PRIVATE "${project_root}"
-        "${project_root}/Assets/Scripts" "${project_root}/scripts" "${project_root}/generated")
-    target_link_libraries(${_target} PRIVATE ${KROM_TARGET_NAMESPACE}engine_script)
-    target_compile_definitions(${_target} PRIVATE KROM_SCRIPT_PROJECT_ROOT="${project_root}")
-    set_target_properties(${_target} PROPERTIES PREFIX "")
-    krom_script_module_options(${_target})
+    krom_add_project_module(${_target} "${project_root}" ${_scripts} ${_bindings})
     if(_bindings)
         target_compile_definitions(${_target} PRIVATE KROM_HAS_GAME_SCRIPTS=1)
     endif()
     if(MSVC)
         target_link_options(${_target} PRIVATE /EXPORT:KromRegisterGameScripts)
-        # Auch die Link-Ausgabe braucht je Build einen eigenen PDB-Namen:
-        # Debugger koennen trotz Schattenkopie die originale PDB offen halten.
-        set(_pdb_response "${CMAKE_CURRENT_BINARY_DIR}/script_pdb/${_target}.rsp")
-        set(_pdb_script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WriteScriptModulePdb.cmake")
-        add_custom_command(TARGET ${_target} PRE_LINK
-            COMMAND "${CMAKE_COMMAND}"
-                "-DKROM_SCRIPT_PDB_DIR=$<TARGET_FILE_DIR:${_target}>"
-                "-DKROM_SCRIPT_PDB_TARGET=${_target}"
-                "-DKROM_SCRIPT_PDB_RESPONSE=${_pdb_response}"
-                -P "${_pdb_script}"
-            VERBATIM)
-        set_property(TARGET ${_target} APPEND PROPERTY LINK_DEPENDS "${_pdb_script}")
-        target_link_options(${_target} PRIVATE /INCREMENTAL:NO "@${_pdb_response}" /PDBALTPATH:%_PDB%)
     endif()
-    krom_record_project_target(${_target})
+endfunction()
+
+# The project's editor tools (include/nyx_editor.h). Never part of the game.
+function(krom_add_project_editor_module project_root)
+    krom_read_project_runtime_target("${project_root}" _project)
+    set(_target "krom_editor_tools_${_project}")
+    file(GLOB_RECURSE _tools CONFIGURE_DEPENDS
+        "${project_root}/Assets/Editor/*.cpp" "${project_root}/Assets/Editor/*.cxx"
+        "${project_root}/Assets/Editor/*.h" "${project_root}/Assets/Editor/*.hpp")
+    krom_add_project_module(${_target} "${project_root}" ${_tools})
+    target_include_directories(${_target} PRIVATE "${project_root}/Assets/Editor")
+    target_compile_definitions(${_target} PRIVATE NYX_EDITOR_MODULE=1)
 endfunction()
 
 function(krom_add_project_runtime target output_name platform_target backend_addon backend_define project_root)
