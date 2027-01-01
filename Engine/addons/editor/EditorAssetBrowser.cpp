@@ -246,6 +246,7 @@ static void ComputeSceneViewRect(const EditorFrameContext& ctx, ImVec2& pos, ImV
 }
 
 // Hauptpanels sind andockbar; Position und Groesse bestimmt der Dockspace.
+static constexpr char kViewportDropWindow[] = "##ViewportAssetDropTarget";
 static constexpr ImGuiWindowFlags kAlignedPanelFlags = ImGuiWindowFlags_None;
 
 static void PushSolidEditorPanelStyle()
@@ -296,7 +297,8 @@ bool IsEditorInternalAsset(const std::filesystem::path& p)
 
 bool IsSupportedTexture(const std::filesystem::path& p)
 {
-    const auto ext = PathToUtf8(p.extension());
+    std::string ext = PathToUtf8(p.extension());
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return ext == ".png"  || ext == ".jpg"  || ext == ".jpeg"
         || ext == ".dds"  || ext == ".ktx"  || ext == ".ktx2"
         || ext == ".bmp" || ext == ".hdr";
@@ -1513,6 +1515,31 @@ std::filesystem::path ResolveAssetPayloadPath(const EditorFrameContext& ctx, con
     return path;
 }
 
+// The drop area below lies above every window, so it may only appear while the
+// viewport itself is what the user sees under the mouse. A docked tab (material
+// editor) or a floating window in front keeps its own drops.
+bool IsViewportUnderMouse(const EditorFrameContext& ctx)
+{
+    if (!ctx.sceneViewRectValid)
+        return true; // no viewport panel: the free centre of the editor is the scene
+    if (!ctx.sceneViewVisible)
+        return false;
+
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    for (int i = g.Windows.Size - 1; i >= 0; --i)
+    {
+        ImGuiWindow* window = g.Windows[i];
+        if (!(window->Active || window->WasActive) || window->Hidden ||
+            (window->Flags & ImGuiWindowFlags_NoMouseInputs) ||
+            (g.MouseViewport && window->Viewport != g.MouseViewport) ||
+            std::strcmp(window->Name, kViewportDropWindow) == 0 ||
+            !window->OuterRectClipped.Contains(g.IO.MousePos))
+            continue;
+        return std::strcmp(window->RootWindow->Name, detail::kSceneViewportName) == 0;
+    }
+    return false;
+}
+
 void DrawViewportAssetDropTarget(EditorFrameContext& ctx)
 {
     const ImGuiPayload* activePayload = ImGui::GetDragDropPayload();
@@ -1536,6 +1563,8 @@ void DrawViewportAssetDropTarget(EditorFrameContext& ctx)
         std::find(extensionPayloads.begin(), extensionPayloads.end(), type) != extensionPayloads.end();
     if (!material && !acceptsPrefab && !acceptsModel && !acceptsExtension)
         return;
+    if (!IsViewportUnderMouse(ctx))
+        return;
 
     ImGuiIO& io = ImGui::GetIO();
     ImVec2 renderPos{};
@@ -1554,8 +1583,8 @@ void DrawViewportAssetDropTarget(EditorFrameContext& ctx)
     ImGuiWindowFlags_NoBackground;
     // Ohne NoBringToFrontOnFocus: sonst laege die Ablageflaeche hinter dem Viewport-Panel.
 
-    detail::KeepNextWindowInMainViewport("##ViewportAssetDropTarget");
-    ImGui::Begin("##ViewportAssetDropTarget", nullptr, flags);
+    detail::KeepNextWindowInMainViewport(kViewportDropWindow);
+    ImGui::Begin(kViewportDropWindow, nullptr, flags);
     ImGui::InvisibleButton("##ViewportAssetDropArea", renderSize);
 
     if (material && ImGui::BeginDragDropTarget())
@@ -1649,6 +1678,76 @@ uint64_t FileStamp(const std::filesystem::path& path)
     return static_cast<uint64_t>(t.time_since_epoch().count());
 }
 
+// File names as people read them: upper and lower case are equal, "Part 2" comes
+// before "Part 10".
+int CompareNames(const std::string& a, const std::string& b)
+{
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    size_t i = 0u, j = 0u;
+    while (i < a.size() && j < b.size())
+    {
+        if (digit(a[i]) && digit(b[j]))
+        {
+            while (i < a.size() && a[i] == '0') ++i;
+            while (j < b.size() && b[j] == '0') ++j;
+            const size_t startA = i, startB = j;
+            while (i < a.size() && digit(a[i])) ++i;
+            while (j < b.size() && digit(b[j])) ++j;
+            if (i - startA != j - startB)
+                return i - startA < j - startB ? -1 : 1;
+            if (const int order = a.compare(startA, i - startA, b, startB, j - startB))
+                return order;
+            continue;
+        }
+        const int ca = std::tolower(static_cast<unsigned char>(a[i++]));
+        const int cb = std::tolower(static_cast<unsigned char>(b[j++]));
+        if (ca != cb)
+            return ca - cb;
+    }
+    if (i < a.size() || j < b.size())
+        return i < a.size() ? 1 : -1;
+    return a.compare(b);
+}
+
+void SortEntries(AssetBrowserState& browser)
+{
+    struct Item
+    {
+        std::filesystem::directory_entry entry;
+        std::string name;
+        uint64_t value = 0u;
+    };
+    std::vector<Item> items;
+    items.reserve(browser.listedEntries.size());
+    for (auto& entry : browser.listedEntries)
+    {
+        Item item;
+        item.name = PathToUtf8(entry.path().filename());
+        std::error_code ec;
+        if (browser.sort == AssetSort::Modified)
+        {
+            if (const auto time = entry.last_write_time(ec); !ec)
+                item.value = static_cast<uint64_t>(time.time_since_epoch().count()) ^ (uint64_t{1} << 63); // keeps the signed order
+        }
+        else if (browser.sort == AssetSort::Size && entry.is_regular_file(ec))
+        {
+            if (const auto size = entry.file_size(ec); !ec)
+                item.value = size;
+        }
+        item.entry = std::move(entry);
+        items.push_back(std::move(item));
+    }
+    std::sort(items.begin(), items.end(), [&](const Item& a, const Item& b) {
+        if (a.value != b.value)
+            return browser.sortDescending ? a.value > b.value : a.value < b.value;
+        const int order = CompareNames(a.name, b.name);
+        // Equal dates and sizes stay in A-Z order in both directions.
+        return browser.sort == AssetSort::Name && browser.sortDescending ? order > 0 : order < 0;
+    });
+    for (size_t i = 0; i < items.size(); ++i)
+        browser.listedEntries[i] = std::move(items[i].entry);
+}
+
 // Inhalt des aktuellen Ordners (siehe AssetBrowserState::listedEntries).
 const std::vector<std::filesystem::directory_entry>& CurrentDirEntries(AssetBrowserState& browser)
 {
@@ -1669,6 +1768,8 @@ const std::vector<std::filesystem::directory_entry>& CurrentDirEntries(AssetBrow
     browser.listedStamps.clear();
     for (const auto& entry : std::filesystem::directory_iterator(browser.currentDir, ec))
     {
+        if (IsHiddenAsset(entry.path()))
+            continue;
         browser.listedEntries.push_back(entry);
         std::error_code stampEc;
         const auto stamp = entry.last_write_time(stampEc);
@@ -1678,6 +1779,7 @@ const std::vector<std::filesystem::directory_entry>& CurrentDirEntries(AssetBrow
                 static_cast<uint64_t>(stamp.time_since_epoch().count());
         }
     }
+    SortEntries(browser);
     return browser.listedEntries;
 }
 
@@ -2471,6 +2573,59 @@ static bool DrawIconTile(AssetBrowserState& browser,
     return clicked;
 }
 
+// "Sort: Name" at the right end of the path row.
+static void DrawAssetSortMenu(AssetBrowserState& browser)
+{
+    static constexpr const char* kKeys[] = {"assets.sort_name", "assets.sort_modified", "assets.sort_size"};
+    const std::string label = std::string(Translate("assets.sort")) + ": " +
+        Translate(kKeys[static_cast<int>(browser.sort)]) + "##asset_sort";
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float arrowWidth = ImGui::GetFontSize();
+    const float width = ImGui::CalcTextSize(label.c_str(), nullptr, true).x + style.FramePadding.x * 2.f +
+        style.ItemInnerSpacing.x + arrowWidth;
+    ImGui::SameLine();
+    ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(),
+                                  ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - width));
+    bool open = ImGui::SmallButton(label.c_str());
+    ImGui::SameLine(0.f, style.ItemInnerSpacing.x);
+    const ImVec2 arrow = ImGui::GetCursorScreenPos();
+    const bool flip = ImGui::InvisibleButton("##asset_sort_direction", {arrowWidth, ImGui::GetTextLineHeight()});
+    ImGui::SetItemTooltip("%s", Translate(browser.sortDescending ? "assets.sort_descending" : "assets.sort_ascending"));
+    ImGui::RenderArrow(ImGui::GetWindowDrawList(), arrow,
+                       ImGui::GetColorU32(ImGui::IsItemHovered() ? ImGuiCol_Text : ImGuiCol_TextDisabled),
+                       browser.sortDescending ? ImGuiDir_Down : ImGuiDir_Up);
+
+    AssetSort sort = browser.sort;
+    bool descending = flip ? !browser.sortDescending : browser.sortDescending;
+    if (open)
+        ImGui::OpenPopup("##asset_sort_menu");
+    if (ImGui::BeginPopup("##asset_sort_menu"))
+    {
+        for (int i = 0; i < IM_ARRAYSIZE(kKeys); ++i)
+            if (ImGui::MenuItem(Translate(kKeys[i]), nullptr, static_cast<int>(sort) == i) && static_cast<int>(sort) != i)
+            {
+                sort = static_cast<AssetSort>(i);
+                descending = sort != AssetSort::Name; // newest and largest first
+            }
+        ImGui::Separator();
+        if (ImGui::MenuItem(Translate("assets.sort_ascending"), nullptr, !descending))
+            descending = false;
+        if (ImGui::MenuItem(Translate("assets.sort_descending"), nullptr, descending))
+            descending = true;
+        ImGui::EndPopup();
+    }
+    if (sort == browser.sort && descending == browser.sortDescending)
+        return;
+
+    browser.sort = sort;
+    browser.sortDescending = descending;
+    SortEntries(browser);
+    EditorPreferences preferences = GetEditorPreferences();
+    preferences.assetSort = static_cast<int>(sort);
+    preferences.assetSortDescending = descending;
+    SaveEditorPreferences(preferences);
+}
+
 static void DrawFolderTreeNode(EditorFrameContext& ctx,
                                AssetBrowserState& browser,
                                const std::filesystem::path& dir,
@@ -2486,9 +2641,11 @@ static void DrawFolderTreeNode(EditorFrameContext& ctx,
     // Unterordner sammeln
     std::vector<std::filesystem::path> subdirs;
     for (const auto& entry : std::filesystem::directory_iterator(dir, ec))
-        if (entry.is_directory(ec))
+        if (entry.is_directory(ec) && !IsHiddenAsset(entry.path()))
             subdirs.push_back(entry.path());
-    std::sort(subdirs.begin(), subdirs.end());
+    std::sort(subdirs.begin(), subdirs.end(), [](const auto& a, const auto& b) {
+        return CompareNames(PathToUtf8(a.filename()), PathToUtf8(b.filename())) < 0;
+    });
 
     const bool hasChildren   = !subdirs.empty();
     const bool isSelected    = (browser.currentDir == dir);
@@ -2595,7 +2752,8 @@ const AssetBrowserState::TextureThumbnail* GetAssetTextureThumbnail(EditorFrameC
 {
     if (!ctx.assetPipeline || !ctx.state.assetBrowser || assetPath.empty())
         return nullptr;
-    const auto path = (ctx.assetPipeline->GetAssetRoot() / PathFromUtf8(assetPath)).lexically_normal();
+    const auto path = SkyFile(assetPath, ctx.assetPipeline->GetAssetRoot(),
+                              PathFromUtf8(ctx.engineEditorDir)).lexically_normal();
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec))
         return nullptr;
@@ -2760,6 +2918,12 @@ void DrawAssetBrowser(EditorFrameContext& ctx, AssetBrowserState& browser)
 {
     DrawViewportAssetDropTarget(ctx);
 
+    if (!browser.sortLoaded)
+    {
+        browser.sort = static_cast<AssetSort>(GetEditorPreferences().assetSort);
+        browser.sortDescending = GetEditorPreferences().assetSortDescending;
+        browser.sortLoaded = true;
+    }
     if (!browser.initialized)
     {
         browser.currentDir = ctx.assetPipeline
@@ -2863,6 +3027,7 @@ void DrawAssetBrowser(EditorFrameContext& ctx, AssetBrowserState& browser)
         }
         ImGui::SameLine();
         ImGui::TextDisabled("  -> %s", ctx.state.activeTextureParamName.c_str());
+        DrawAssetSortMenu(browser);
     }
     ImGui::Separator();
 
@@ -3987,6 +4152,86 @@ void DrawAssetBrowser(EditorFrameContext& ctx, AssetBrowserState& browser)
     ImGui::End();
 }
 
+static bool IsImportableAsset(const std::filesystem::path& file)
+{
+    return IsSupportedModel(file) || IsSupportedTexture(file) || IsSupportedMaterial(file) ||
+        IsSupportedShader(file) || IsSupportedAudio(file) || IsUiLayoutFile(file) || IsFontFile(file);
+}
+
+struct FolderImport
+{
+    uint32_t imported = 0u;
+    uint32_t skipped = 0u;
+    uint32_t failed = 0u;
+    std::filesystem::path destination; // empty: nothing was copied
+};
+
+// Copies a folder with its subfolders, so models still find their textures.
+static FolderImport ImportFolder(const std::filesystem::path& source, const std::filesystem::path& targetDir)
+{
+    namespace fs = std::filesystem;
+    FolderImport result;
+    std::error_code ec;
+    fs::path root = fs::weakly_canonical(source, ec);
+    if (ec)
+        root = source.lexically_normal();
+    if (!root.has_filename())
+        root = root.parent_path();
+
+    // The whole list first: the target can lie inside the dropped folder.
+    std::vector<fs::path> files;
+    for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
+         !ec && it != end; it.increment(ec))
+    {
+        std::error_code ignored;
+        const std::string name = PathToUtf8(it->path().filename());
+        if (name.starts_with('.') || name == "__MACOSX")
+        {
+            if (it->is_directory(ignored))
+                it.disable_recursion_pending();
+            continue;
+        }
+        if (!it->is_regular_file(ignored))
+            continue;
+        // .bin holds the geometry of a .gltf file.
+        std::string extension = PathToUtf8(it->path().extension());
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (IsImportableAsset(it->path()) || extension == ".bin")
+            files.push_back(it->path());
+        else
+        {
+            ++result.skipped;
+            Debug::Log("Asset import: skipped '%s' (file type not supported)", PathToUtf8(it->path()).c_str());
+        }
+    }
+    if (ec)
+    {
+        ++result.failed;
+        Debug::LogError("Asset import: could not read all of '%s': %s", PathToUtf8(root).c_str(), ec.message().c_str());
+    }
+    if (files.empty())
+        return result;
+
+    const fs::path destination = MakeUniqueFilesystemPath(targetDir, PathToUtf8(root.filename()), "");
+    for (const auto& file : files)
+    {
+        const fs::path target = destination / file.lexically_relative(root);
+        std::string error;
+        if (CopyExternalFile(file, target, error))
+            ++result.imported;
+        else
+        {
+            ++result.failed;
+            Debug::LogError("Asset import: could not copy '%s' to '%s': %s",
+                            PathToUtf8(file).c_str(), PathToUtf8(target).c_str(), error.c_str());
+        }
+    }
+    if (result.imported > 0u)
+        result.destination = destination;
+    return result;
+}
+
 void ImportExternalFilesToAssetBrowser(EditorFrameContext& ctx,
                                        AssetBrowserState& browser,
                                        const std::vector<std::filesystem::path>& files)
@@ -4000,17 +4245,30 @@ void ImportExternalFilesToAssetBrowser(EditorFrameContext& ctx,
 
     uint32_t importedCount = 0u;
     uint32_t skippedCount = 0u;
+    uint32_t failedCount = 0u;
+    std::filesystem::path importedFolder;
+    browser.droppedFiles.clear();
+    browser.droppedAt = std::chrono::steady_clock::now();
     for (const auto& file : files)
     {
-        if (file.empty() || !std::filesystem::exists(file) || std::filesystem::is_directory(file))
+        std::error_code ec;
+        if (std::filesystem::is_directory(file, ec))
+        {
+            const FolderImport folder = ImportFolder(file, targetDir);
+            importedCount += folder.imported;
+            skippedCount += folder.skipped;
+            failedCount += folder.failed;
+            if (!folder.destination.empty())
+                importedFolder = folder.destination;
+            continue;
+        }
+        if (file.empty() || !std::filesystem::exists(file, ec))
         {
             ++skippedCount;
             continue;
         }
 
-        if (!IsSupportedModel(file) && !IsSupportedTexture(file) &&
-            !IsSupportedMaterial(file) && !IsSupportedShader(file) &&
-            !IsSupportedAudio(file) && !IsUiLayoutFile(file) && !IsFontFile(file))
+        if (!IsImportableAsset(file))
         {
             ++skippedCount;
             continue;
@@ -4019,10 +4277,16 @@ void ImportExternalFilesToAssetBrowser(EditorFrameContext& ctx,
         const std::filesystem::path dest = MakeUniqueDestinationPath(targetDir, file);
         std::string error;
         if (CopyExternalFile(file, dest, error))
+        {
             ++importedCount;
+            browser.droppedFiles.push_back(dest);
+        }
         else
+        {
+            ++failedCount;
             engine::Debug::LogError("Asset-Browser: Datei-Import fehlgeschlagen '%s' -> '%s': %s",
                                     PathToUtf8(file).c_str(), PathToUtf8(dest).c_str(), error.c_str());
+        }
     }
 
     if (importedCount > 0u)
@@ -4030,9 +4294,19 @@ void ImportExternalFilesToAssetBrowser(EditorFrameContext& ctx,
         browser.currentDir = targetDir;
         browser.initialized = true;
         ctx.lastFileMessage = TranslateWithValue("assets.imported_count", std::to_string(importedCount)) +
-            (skippedCount > 0u ? TranslateWithValue("assets.skipped_count", std::to_string(skippedCount)) : "");
+            (skippedCount > 0u ? TranslateWithValue("assets.skipped_count", std::to_string(skippedCount)) : "") +
+            (failedCount > 0u ? TranslateWithValue("assets.failed_count", std::to_string(failedCount)) : "");
+        if (!importedFolder.empty())
+        {
+            browser.selectedScripts.clear();
+            browser.selectedPath = importedFolder;
+        }
     }
-    else if (skippedCount > 0u)
+    else if (failedCount > 0u)
+    {
+        ctx.lastFileMessage = Translate("assets.import_failed");
+    }
+    else
     {
         ctx.lastFileMessage = Translate("assets.import_empty");
     }
@@ -4050,7 +4324,8 @@ std::vector<std::filesystem::path> ListProjectTextures(const EditorFrameContext&
         return paths;
     const auto flags = std::filesystem::directory_options::skip_permission_denied;
     for (std::filesystem::recursive_directory_iterator it(root, flags, ec), end; !ec && it != end; it.increment(ec))
-        if (!it->is_directory(ec) && !ec && IsSupportedTexture(it->path()))
+        if (!it->is_directory(ec) && !ec && IsSupportedTexture(it->path()) &&
+            !IsInHiddenAssetFolder(it->path().lexically_relative(root)))
             paths.push_back(it->path());
     return paths;
 }

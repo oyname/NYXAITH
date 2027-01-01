@@ -254,6 +254,12 @@ target_include_directories(engine_environment_layer
 )
 target_link_libraries(engine_environment_layer PUBLIC engine_renderer_api engine_asset_pipeline engine_shader_layer engine_renderer_runtime_layer)
 
+# The browser player is one static program. Build the core from source with it,
+# there is no installed core package for Emscripten.
+if(EMSCRIPTEN AND NOT TARGET engine_core)
+    set(KROM_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../Core" core)
+endif()
 # The private contract-test build already owns the original engine_core target.
 if(NOT TARGET engine_core)
 find_package(KromCore CONFIG REQUIRED PATHS "${CMAKE_SOURCE_DIR}/Core/${CMAKE_SYSTEM_NAME}" NO_DEFAULT_PATH)
@@ -1160,7 +1166,15 @@ if(KROM_BUILD_DX11 AND TARGET engine_krom_wrapper_win32 AND TARGET engine_dx11)
     krom_link_self_registering_addon(krom_runtime_material_tests engine_dx11)
 endif()
 
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/main.cpp" AND EXISTS "${KROM_EXAMPLES_ROOT}/assets/examples/GameMenu.cpp")
+# The example scripts, layouts and shaders used by the tests. Local samples win over the copy in the tests.
+set(KROM_TEST_EXAMPLES "${KROM_EXAMPLES_ROOT}/assets/examples")
+if(NOT EXISTS "${KROM_TEST_EXAMPLES}/GameMenu.cpp")
+    set(KROM_TEST_EXAMPLES "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/examples")
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/main.cpp" AND NOT EXISTS "${KROM_TEST_EXAMPLES}/GameMenu.cpp")
+    message(WARNING "krom_tests is not built: ${KROM_TEST_EXAMPLES}/GameMenu.cpp is missing")
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/main.cpp" AND EXISTS "${KROM_TEST_EXAMPLES}/GameMenu.cpp")
 add_executable(krom_tests
     tests/main.cpp
     tests/test_ecs.cpp
@@ -1186,12 +1200,13 @@ endif()
 target_compile_options(krom_tests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
 # The example scripts and layouts of the game UI run in test_ui.cpp.
 target_sources(krom_tests PRIVATE
-    "${KROM_EXAMPLES_ROOT}/assets/examples/GameMenu.cpp"
-    "${KROM_EXAMPLES_ROOT}/assets/examples/HudExample.cpp"
-    "${KROM_EXAMPLES_ROOT}/assets/examples/NameEntry.cpp")
-target_compile_definitions(krom_tests PRIVATE KROM_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}" KROM_EXAMPLES_DIR="${KROM_EXAMPLES_ROOT}/assets/examples")
+    "${KROM_TEST_EXAMPLES}/GameMenu.cpp"
+    "${KROM_TEST_EXAMPLES}/HudExample.cpp"
+    "${KROM_TEST_EXAMPLES}/NameEntry.cpp")
+target_compile_definitions(krom_tests PRIVATE KROM_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}" KROM_EXAMPLES_DIR="${KROM_TEST_EXAMPLES}")
 target_include_directories(krom_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/tests
+    "${KROM_TEST_EXAMPLES}"
     ${CMAKE_CURRENT_SOURCE_DIR}/addons/forward
     ${CMAKE_CURRENT_SOURCE_DIR}/addons/null
     ${CMAKE_CURRENT_SOURCE_DIR}/addons/pbr

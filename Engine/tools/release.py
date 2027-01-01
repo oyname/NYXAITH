@@ -255,10 +255,16 @@ def check_notices(source, sdk):
 
 
 def check_package_file(path, rel):
-    # The only bundled media permitted in the distribution are the UI fonts.
+    # The only bundled media permitted in the distribution are the UI fonts and
+    # the editor's own files, unchanged from the source tree.
     if rel.as_posix() == "bin/editor/fonts/lucide.ttf":
         if hashlib.sha256(path.read_bytes()).hexdigest() != "55e868f053500d4e4298fac5515f2d4f63a10aa7b263b022ff96c126cd9e95dc":
             raise ValueError(f"Unrecognized font: {rel}")
+        return
+    if rel.parts[:2] == ("bin", "editor") and len(rel.parts) == 3 and rel.suffix in {".png", ".glb", ".mat", ".hdr", ".json"}:
+        original = SOURCE / "editor" / rel.name
+        if not original.is_file() or original.read_bytes() != path.read_bytes():
+            raise ValueError(f"Media or unexpected package file: {rel}")
         return
     if rel.as_posix() == "krom-sdk.json":
         fields = json.loads(path.read_text(encoding="utf-8-sig"))

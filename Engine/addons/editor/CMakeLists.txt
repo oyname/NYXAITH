@@ -48,6 +48,7 @@ add_library(engine_editor STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/EditorPrefabWindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/EditorComponentClipboard.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/EditorThumbnailCache.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/EditorSystemTrash.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/EditorTheme.cpp
 )
 target_include_directories(engine_editor
@@ -66,7 +67,7 @@ target_compile_definitions(engine_editor
 )
 if(WIN32)
     # DPAPI for the assistant's API key in the editor preferences.
-    target_link_libraries(engine_editor PRIVATE crypt32)
+    target_link_libraries(engine_editor PRIVATE crypt32 shell32)
 endif()
 target_link_libraries(engine_editor
     PUBLIC

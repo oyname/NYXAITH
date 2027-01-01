@@ -1,10 +1,9 @@
 #include "platform/NativeFileDialog.hpp"
 
-// Stub-Implementierung fuer Plattformen ohne nativen Dialog-Support (aktuell Linux, macOS).
+// Stub-Implementierung fuer Plattformen ohne nativen Dialog-Support (aktuell macOS und Web).
 // Gibt immer einen leeren String zurueck; IsAvailable() liefert false.
 //
 // Spaetere Erweiterung:
-//   Linux  → GTK GtkFileChooserDialog  oder  popen("zenity --file-selection …")
 //   macOS  → NSOpenPanel (Objective-C++, .mm-Datei) oder popen("osascript …")
 //
 // Dafuer einfach diese Datei durch eine plattformspezifische Implementierung ersetzen

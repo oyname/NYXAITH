@@ -96,6 +96,19 @@ class Pack(unittest.TestCase):
             self.assertEqual((loose/"Content"/name).read_bytes(),(src/"Assets"/name).read_bytes())
             self.assertEqual(item["package"],"loose")
 
+    def test_default_sky(self):
+        import json
+        import web_assets
+        scenes = self.root/"project/Assets/Scenes"
+        scenes.mkdir(parents=True)
+        for folder in (".krom", ".other"):
+            (scenes.parent/folder).mkdir()
+            (scenes.parent/folder/"sky.hdr").write_bytes(b"sky")
+        (scenes/"a.json").write_text(json.dumps({"environment": {"texturePath": ".krom/sky.hdr"}}))
+        assets = web_assets.inventory(self.root/"project", {"sceneOrder": ["a"]})["assets"]
+        self.assertIn(".krom/sky.hdr", assets)
+        self.assertNotIn(".other/sky.hdr", assets)
+
     def test_verified_cache(self):
         src = ROOT.parent/"Examples/projects/WebOrbit"
         first, second = self.root/"one", self.root/"two"

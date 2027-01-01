@@ -264,7 +264,6 @@ static void DrawViewportParticleBar(EditorFrameContext& ctx, const ImVec2& origi
     ImGui::EndChild();
 }
 
-static constexpr char kSceneViewportName[] = "Viewport##editor";
 
 // Szene als Bild im Panel "Viewport". Die App rendert die Szene in ein Ziel in
 // genau dieser Groesse (sceneViewRequest*) und liefert es als sceneViewTexture.

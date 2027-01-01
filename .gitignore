@@ -34,3 +34,18 @@
 *.json
 !/Engine/addons/editor/locales/en.json
 !/Engine/addons/editor/locales/de.json
+# Icons, logos, gizmo models and default sky of the editor
+!/Engine/editor/*.png
+!/Engine/editor/*.glb
+!/Engine/editor/*.hdr
+!/Engine/editor/*.mat
+!/Engine/editor/editor_scene.json
+!/Engine/app/editor/resources/*.png
+# Small text files that the test suite reads
+!/Engine/tests/fixtures/*.json
+!/Engine/tests/fixtures/*.prefab
+!/Engine/tests/fixtures/examples/*.mat
+# Lighting cache of an editor started without a project
+/.krom/
+# Python cache
+__pycache__/

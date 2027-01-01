@@ -2503,7 +2503,8 @@ void KromEditorApp::RegisterMcpTools(engine::mcp::McpServer& server)
             {
                 if (!it->is_regular_file(error)) continue;
                 const std::string rel = PathToGenericUtf8(std::filesystem::relative(it->path(), root, error));
-                if (error || rel.empty() || rel.find(".bak") != std::string::npos) continue;
+                if (error || rel.empty() || rel.find(".bak") != std::string::npos ||
+                    renderer::addons::editor::IsInHiddenAssetFolder(PathFromUtf8(rel))) continue;
                 const std::string relLower = LowerAscii(rel);
                 const char* kind = kindOf(LowerAscii(PathToUtf8(it->path().extension())), relLower);
                 if (!kind || (wanted != "all" && wanted != kind)) continue;

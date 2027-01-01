@@ -13,6 +13,7 @@
 #include "core/PathUtf8.hpp"
 #include "addons/editor/EditorProjectHistory.hpp"
 #include "addons/editor/EditorLocalization.hpp"
+#include "addons/editor/EditorSystemTrash.hpp"
 #include "addons/editor/EditorName.hpp"
 #include "addons/editor/EditorUiWindow.hpp"
 #include "addons/editor/EditorParticleWindow.hpp"
@@ -113,6 +114,8 @@ struct StartProjectEntry
     std::string path;
     std::string projectFile;
     std::filesystem::file_time_type writeTime{};
+    std::time_t openedTime = 0;
+    bool recentOnly = false; // not in the chosen folder
     std::string date;
     std::string lastOpened;
 };
@@ -177,37 +180,90 @@ static std::string FormatProjectTime(std::time_t timestamp, bool relative)
     return TranslateWithValue("start.last_opened", text);
 }
 
+static bool CanDeleteStartProject(const EditorFrameContext& ctx, const std::filesystem::path& folder)
+{
+    // Never the examples or the engine, never a link to a folder elsewhere.
+    try
+    {
+        const auto editor = PathFromUtf8(ctx.engineEditorDir);
+        return folder.is_absolute() && folder.has_filename() && !project_examples::Linked(folder) &&
+            std::filesystem::is_regular_file(folder / "krom-project.json") &&
+            (ctx.engineEditorDir.empty() || (!project_examples::Inside(folder, project_examples::Root(editor)) &&
+                                             !project_examples::Inside(folder, editor.parent_path()) &&
+                                             !project_examples::Inside(editor, folder)));
+    }
+    catch (const std::filesystem::filesystem_error&) { return false; }
+}
+
+static void ForgetStartProject(EditorFrameContext& ctx, const std::string& projectFile)
+{
+    const auto folder = PathFromUtf8(projectFile).parent_path();
+    std::erase_if(ctx.state.recentProjects, [&](const std::string& recent) {
+        std::error_code ec;
+        const auto other = PathFromUtf8(recent).parent_path();
+        return other == folder || std::filesystem::equivalent(other, folder, ec);
+    });
+    if (ctx.saveRecentProjects)
+        ctx.saveRecentProjects();
+}
+
 static std::vector<StartProjectEntry> ScanStartProjects(EditorFrameContext& ctx)
 {
     std::vector<StartProjectEntry> projects;
     std::filesystem::path root = PathFromUtf8(ctx.state.projectParentDirBuffer.data());
     if (root.empty() && !ctx.currentProjectRoot.empty())
         root = PathFromUtf8(ctx.currentProjectRoot).parent_path();
-    if (root.empty() || !std::filesystem::exists(root))
-        return projects;
 
+    // The chosen folder, then projects opened last in any other folder.
     std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(root, ec))
+    std::vector<std::filesystem::path> folders;
+    if (!root.empty())
+        for (std::filesystem::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+        {
+            std::error_code ignored;
+            if (it->is_directory(ignored))
+                folders.push_back(it->path());
+        }
+    size_t recentOnly = 0u;
+    for (const std::string& recent : ctx.state.recentProjects)
     {
-        if (ec || !entry.is_directory())
-            continue;
-        const std::filesystem::path projectFile = entry.path() / "krom-project.json";
-        if (!std::filesystem::exists(projectFile))
+        const auto folder = PathFromUtf8(recent).parent_path();
+        const bool listed = std::any_of(folders.begin(), folders.end(), [&](const auto& other) {
+            std::error_code ignored;
+            return other == folder || std::filesystem::equivalent(other, folder, ignored);
+        });
+        if (!listed)
+        {
+            folders.push_back(folder);
+            ++recentOnly;
+        }
+    }
+    const size_t listed = folders.size() - recentOnly;
+    for (size_t i = 0; i < folders.size(); ++i)
+    {
+        const auto& folder = folders[i];
+        const std::filesystem::path projectFile = folder / "krom-project.json";
+        ec.clear();
+        if (!std::filesystem::exists(projectFile, ec))
             continue;
 
         StartProjectEntry p{};
-        p.name = ReadProjectDisplayName(projectFile, PathToUtf8(entry.path().filename()));
-        p.path = PathToUtf8(entry.path());
+        p.name = ReadProjectDisplayName(projectFile, PathToUtf8(folder.filename()));
+        p.path = PathToUtf8(folder);
         p.projectFile = PathToUtf8(projectFile);
         p.writeTime = std::filesystem::last_write_time(projectFile, ec);
         if (!ec)
             p.date = FormatProjectTime(FileTimeToTimeT(p.writeTime), false);
-        p.lastOpened = FormatProjectTime(ReadProjectLastOpened(entry.path()), true);
+        p.recentOnly = i >= listed;
+        p.openedTime = ReadProjectLastOpened(folder);
+        p.lastOpened = FormatProjectTime(p.openedTime, true);
         projects.push_back(std::move(p));
     }
 
     std::sort(projects.begin(), projects.end(), [](const StartProjectEntry& a,
                                                    const StartProjectEntry& b) {
+        if (a.openedTime != b.openedTime)
+            return a.openedTime > b.openedTime;
         if (a.writeTime != b.writeTime)
             return a.writeTime > b.writeTime;
         return a.name < b.name;
@@ -467,9 +523,16 @@ static void DrawCreateProjectDialog(EditorFrameContext& ctx)
         examples = project_examples::Available(PathFromUtf8(ctx.engineEditorDir));
         if (!example.empty()) selectExample("");
         destination = ctx.state.projectParentDirBuffer;
-        std::error_code ec;
-        const auto templates = project_examples::Root(PathFromUtf8(ctx.engineEditorDir)) / "projects";
-        if (!destination[0] || std::filesystem::equivalent(PathFromUtf8(destination.data()), templates, ec))
+        // The list may show a folder that cannot take new projects (examples, engine,
+        // another project). Suggest the user's own project folder then.
+        bool usable = false;
+        try
+        {
+            usable = destination[0] && project_examples::CanHoldProjects(
+                PathFromUtf8(ctx.engineEditorDir), PathFromUtf8(destination.data()));
+        }
+        catch (const std::filesystem::filesystem_error&) {}
+        if (!usable)
             std::snprintf(destination.data(), destination.size(), "%s", ctx.projectsRootDirectory.c_str());
     }
 
@@ -2910,6 +2973,9 @@ void DrawNoProjectScreen(EditorFrameContext& ctx)
         scannedParent = ctx.state.projectParentDirBuffer.data();
         projects = ScanStartProjects(ctx);
     }
+    static StartProjectEntry deleteProject;
+    bool askDelete = false;
+    std::string forget;
     bool drewLoadBar = false;
     if (projects.empty())
         ImGui::TextDisabled("%s", Translate("start.empty"));
@@ -2921,20 +2987,54 @@ void DrawNoProjectScreen(EditorFrameContext& ctx)
         const bool loading = !ctx.state.pendingStartProjectFile.empty();
         const bool selected = ctx.state.pendingStartProjectFile == project.projectFile;
         const ImGuiSelectableFlags projectFlags = ImGuiSelectableFlags_AllowDoubleClick |
-            (loading ? ImGuiSelectableFlags_Disabled : ImGuiSelectableFlags_None);
+            ImGuiSelectableFlags_AllowOverlap | (loading ? ImGuiSelectableFlags_Disabled : ImGuiSelectableFlags_None);
         if (ImGui::Selectable("##project", selected, projectFlags, ImVec2(0.f, 80.f * scale)))
         {
             ctx.lastFileMessage.clear();
             if ((!ctx.loadProject || !ctx.loadProject(project.projectFile)) && ctx.lastFileMessage.empty())
                 ctx.lastFileMessage = Translate("project.load_failed");
         }
+        const bool rowHovered = ImGui::IsItemHovered();
+        const bool canDelete = !loading && CanDeleteStartProject(ctx, PathFromUtf8(project.path));
+        if (!loading && ImGui::BeginPopupContextItem("##project_actions"))
+        {
+            if (ImGui::MenuItem(Translate("start.remove_from_list"), nullptr, false, project.recentOnly))
+                forget = project.projectFile;
+            if (ImGui::MenuItem(Translate("start.delete_project"), nullptr, false, canDelete))
+            {
+                deleteProject = project;
+                askDelete = true;
+            }
+            ImGui::EndPopup();
+        }
         ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float trashSize = 40.f * scale;
+        bool trashHovered = false;
+        if (canDelete)
+        {
+            const ImVec2 trashMin(row.x + width - trashSize - 4.f * scale, row.y + (80.f * scale - trashSize) * 0.5f);
+            const ImRect box(trashMin, ImVec2(trashMin.x + trashSize, trashMin.y + trashSize));
+            const ImGuiID id = ImGui::GetID("##delete_project");
+            bool held = false;
+            if (ImGui::ItemAdd(box, id) && ImGui::ButtonBehavior(box, id, &trashHovered, &held))
+            {
+                deleteProject = project;
+                askDelete = true;
+            }
+            if (trashHovered)
+            {
+                dl->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(theme::kDanger), 4.f * scale);
+                ImGui::SetTooltip("%s", Translate("start.delete_project"));
+            }
+            DrawIcon(dl, ICON_LC_TRASH_2, box.GetCenter(), 20.f * scale,
+                     ImGui::GetColorU32(trashHovered ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+        }
         if (folderIcon)
             dl->AddImage(reinterpret_cast<ImTextureID>(folderIcon),
                          ImVec2(row.x + 8.f * scale, row.y + 20.f * scale),
                          ImVec2(row.x + 56.f * scale, row.y + 68.f * scale));
         const float metadataW = std::max(205.f * scale, ImGui::CalcTextSize(project.lastOpened.c_str()).x);
-        const float metadataX = row.x + width - metadataW - 8.f * scale;
+        const float metadataX = row.x + width - metadataW - trashSize - 16.f * scale;
         const bool showMetadata = metadataX > row.x + 200.f * scale;
         dl->PushClipRect(ImVec2(row.x + 72.f * scale, row.y),
                          ImVec2(showMetadata ? metadataX - 12.f * scale : row.x + width, row.y + 80.f * scale), true);
@@ -2950,7 +3050,7 @@ void DrawNoProjectScreen(EditorFrameContext& ctx)
             dl->AddText(ImVec2(metadataX, row.y + 46.f * scale),
                         ImGui::GetColorU32(ImGuiCol_Text), project.lastOpened.c_str());
         }
-        if (ctx.state.pendingStartProjectFile.empty() && ImGui::IsItemHovered())
+        if (ctx.state.pendingStartProjectFile.empty() && rowHovered && !trashHovered)
             ImGui::SetTooltip("%s\n%s\n%s", project.path.c_str(), project.date.c_str(), project.lastOpened.c_str());
         dl->AddLine(ImVec2(row.x, row.y + 80.f * scale),
                     ImVec2(row.x + width, row.y + 80.f * scale), ImGui::GetColorU32(ImGuiCol_Border));
@@ -2966,6 +3066,56 @@ void DrawNoProjectScreen(EditorFrameContext& ctx)
     ImGui::EndChild();
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
+    if (!forget.empty())
+        ForgetStartProject(ctx, forget);
+    const std::string deleteTitle = LocalizedLabel("start.delete_title");
+    if (askDelete)
+    {
+        ctx.lastFileMessage.clear();
+        ImGui::OpenPopup(deleteTitle.c_str());
+    }
+    {
+        ProjectDialogStyle dialogStyle;
+        if (ImGui::BeginPopupModal(deleteTitle.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 480.f);
+            ImGui::TextUnformatted(TranslateWithValue("start.delete_question", deleteProject.name).c_str());
+            ImGui::TextDisabled("%s", deleteProject.path.c_str());
+            if (!ctx.lastFileMessage.empty())
+                ImGui::TextUnformatted(ctx.lastFileMessage.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::Spacing();
+            ImGui::PushStyleColor(ImGuiCol_Button, theme::kDanger);
+            const bool confirmed = ImGui::Button(LocalizedLabel("start.move_to_trash").c_str(), ImVec2(300.f, 32.f));
+            ImGui::PopStyleColor();
+            if (confirmed)
+            {
+                std::string error;
+                const auto folder = PathFromUtf8(deleteProject.path);
+                if (CanDeleteStartProject(ctx, folder) && MoveToSystemTrash(folder, error))
+                {
+                    ForgetStartProject(ctx, deleteProject.projectFile);
+                    ctx.lastFileMessage.clear();
+                    ImGui::CloseCurrentPopup();
+                }
+                else
+                {
+                    Debug::LogError("Start screen: could not move '%s' to the trash: %s",
+                                    deleteProject.path.c_str(), error.c_str());
+                    ctx.lastFileMessage = TranslateWithValue("start.delete_failed", error);
+                }
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(LocalizedLabel("common.cancel").c_str(), ImVec2(130.f, 32.f)) ||
+                ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+            {
+                ctx.lastFileMessage.clear();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SetItemDefaultFocus();
+            ImGui::EndPopup();
+        }
+    }
 
     const float gap = 12.f * scale;
     const float buttonW = (contentW - gap * 3.f) / 4.f;

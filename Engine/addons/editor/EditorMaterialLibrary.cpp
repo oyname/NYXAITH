@@ -339,6 +339,7 @@ std::string NormalizeMaterialAssetPath(const EditorFrameContext& ctx, const std:
             if (ec) break;
             if (!entry.is_regular_file(ec)) continue;
             if (entry.path().filename() != inputPath.filename()) continue;
+            if (IsInHiddenAssetFolder(entry.path().lexically_relative(assetRoot))) continue;
             if (TryMakeAssetRelative(assetRoot, entry.path(), relativePath))
                 return relativePath;
         }

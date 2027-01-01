@@ -238,6 +238,11 @@ void TestPureSkyBakeMeasurements(test::TestContext& ctx)
                        / "../Examples/assets/autumn_field_puresky_2k.hdr";
     if (const char* path = std::getenv("KROM_IBL_MEASURE_HDR"))
         request.sourcePath = PathFromUtf8(path);
+    else if (!std::filesystem::exists(request.sourcePath))
+    {
+        ctx.Skip("the sky image is not part of the source distribution (or set KROM_IBL_MEASURE_HDR)");
+        return;
+    }
     std::ifstream input(request.sourcePath, std::ios::binary);
     request.fileBytes.assign(std::istreambuf_iterator<char>(input), {});
     assets::TextureAsset texture{};

@@ -16,6 +16,17 @@ set(_krom_vulkan_available OFF)
 if(KROM_BUILD_VULKAN)
     find_package(Vulkan QUIET)
     if(Vulkan_FOUND)
+        # Distribution packages can be older than VK_EXT_mesh_shader (added in 1.3.226).
+        set(_vulkan_core "${Vulkan_INCLUDE_DIR}/vulkan/vulkan_core.h")
+        set(_mesh_shader "")
+        if(EXISTS "${_vulkan_core}")
+            file(STRINGS "${_vulkan_core}" _mesh_shader REGEX "^#define VK_EXT_mesh_shader 1")
+        endif()
+        if(NOT _mesh_shader)
+            message(FATAL_ERROR "The Vulkan headers in ${Vulkan_INCLUDE_DIR} are too old. Version 1.3.226 or newer "
+                "is required (VK_EXT_mesh_shader). Set VULKAN_SDK in a fresh build directory or pass "
+                "-DVulkan_INCLUDE_DIR=<Vulkan-Headers>/include.")
+        endif()
         set(_krom_vulkan_available ON)
     else()
         message(STATUS "  Vulkan addon: disabled (Vulkan SDK not found; set VULKAN_SDK or install vulkan-dev)")

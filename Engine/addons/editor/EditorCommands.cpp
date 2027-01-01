@@ -1148,6 +1148,9 @@ static EntityID CreateCameraEntityRaw(EditorFrameContext& ctx, EntityID parent)
     camera.nearPlane = 0.05f;
     camera.farPlane = 1000.f;
     camera.isMainCamera = !HasActiveSceneCamera(ctx);
+    // The game shows the sky of the scene, as the 3D view does. 2D keeps its plain color.
+    if (!ctx.state.viewport2D)
+        camera.backgroundMode = BackgroundMode::Skybox;
     ctx.world.Add<CameraComponent>(entity, camera);
 
     if (camera.isMainCamera)

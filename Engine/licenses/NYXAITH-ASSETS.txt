@@ -1,1 +1,4 @@
-No example artwork is distributed with this source package.\n
+No example artwork is distributed with this source package.
+
+Default sky of the editor (editor/sky.hdr)
+  Created by the NYXAITH author.

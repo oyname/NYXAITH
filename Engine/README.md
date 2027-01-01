@@ -1,4 +1,4 @@
-# NYXAITH-Editor
+# NYXAITH 3D Engine
 
 This directory contains the editor, renderer, runtime and add-ons. Build from the repository root first to generate a matching core package. The compiler, C++ standard library and runtime settings must agree with the core binaries. Rebuild project modules after changing the core package.
 

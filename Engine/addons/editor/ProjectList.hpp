@@ -6,6 +6,8 @@
 #include "core/PathUtf8.hpp"
 #include <algorithm>
 #include <fstream>
+#include <string>
+#include <vector>
 
 namespace engine::renderer::addons::editor {
 
@@ -13,6 +15,43 @@ inline bool RememberProjectListFolder(const std::string& folder)
 {
     const auto directory = EditorPreferencesDirectory();
     return !directory.empty() && WriteTextFileAtomically(directory / "project-list-folder.txt", folder);
+}
+
+// Project files opened last, newest first. The start screen shows them next to the
+// projects of the chosen folder.
+inline std::vector<std::string> ReadRecentProjects()
+{
+    std::vector<std::string> recent;
+    const auto directory = EditorPreferencesDirectory();
+    if (!directory.empty())
+    {
+        std::ifstream in(directory / "recent-projects.txt", std::ios::binary);
+        for (std::string line; std::getline(in, line);)
+            if (!line.empty()) recent.push_back(line);
+    }
+    // Written by editors without this list.
+    const auto& last = GetEditorPreferences().lastProject;
+    if (!last.empty() && std::find(recent.begin(), recent.end(), last) == recent.end())
+        recent.insert(recent.begin(), last);
+    return recent;
+}
+
+inline void AddRecentProject(std::vector<std::string>& recent, const std::string& projectFile)
+{
+    constexpr size_t kMaxRecentProjects = 10u;
+    std::erase(recent, projectFile);
+    recent.insert(recent.begin(), projectFile);
+    if (recent.size() > kMaxRecentProjects)
+        recent.resize(kMaxRecentProjects);
+}
+
+inline bool SaveRecentProjects(const std::vector<std::string>& recent)
+{
+    std::string text;
+    for (const auto& project : recent)
+        text += project + "\n";
+    const auto directory = EditorPreferencesDirectory();
+    return !directory.empty() && WriteTextFileAtomically(directory / "recent-projects.txt", text);
 }
 
 inline std::string RestoreProjectListFolder(const std::filesystem::path& fallback,

@@ -656,7 +656,7 @@ ReferenceReport InspectReferences(EditorFrameContext& ctx, const fs::path& sourc
     {
         if (it->is_symlink(ec)) { it.disable_recursion_pending(); continue; }
         if (it->is_regular_file(ec))
-            if (auto rel = RelativeBelow(root, it->path())) report.files.insert(*rel);
+            if (auto rel = RelativeBelow(root, it->path()); rel && !IsDefaultSky(*rel)) report.files.insert(*rel);
     }
     if (ec) report.unreadable.insert(PathToUtf8(root));
     const AssetPathRelocation move{report.source, replacement, false};
@@ -749,7 +749,7 @@ ReferenceReport InspectReferences(EditorFrameContext& ctx, const fs::path& sourc
         for (const auto& link : links)
         {
             incoming[link].insert(owner);
-            if (!report.files.contains(link)) report.missing.insert(owner + " -> " + link);
+            if (!report.files.contains(link) && !IsDefaultSky(link)) report.missing.insert(owner + " -> " + link);
             if (report.directory && link.starts_with(report.source + "/")) selected.insert(link);
         }
     report.references = Reach(incoming, selected);

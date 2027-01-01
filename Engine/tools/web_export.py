@@ -64,7 +64,8 @@ def setup():
     os.environ.update(EMCC_CORES="2", CMAKE_BUILD_PARALLEL_LEVEL="2", BINARYEN_CORES="2")
     for exe in ("cmake", "ninja", "emcmake", "emcc"):
         if not shutil.which(exe):
-            raise RuntimeError(f"Missing tool {exe}. See doc/WEBGPU.md")
+            script = "setup_webgpu.ps1" if os.name == "nt" else "setup_webgpu.sh"
+            raise RuntimeError(f"Missing tool {exe}. Run {ROOT/'tools'/script} once. See doc/WEBGPU.md")
 
 
 def refresh_bindings(project, editor):
