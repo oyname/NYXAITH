@@ -11,7 +11,7 @@ It is a C++20 development environment for 2D and 3D games. You can work with it 
 
 The engine stores objects and their components in an entity component system (ECS). Its render graph tracks how passes share resources across native DirectX 11, DirectX 12 and Vulkan backends.
 
-[Editor guide](Engine/README.md) · [SDK](Engine/doc/SDK_DISTRIBUTION.md) · [Third-party libraries](#third-party-libraries) · [License](#license)
+[Editor guide](Engine/README.md) · [Third-party libraries](#third-party-libraries) · [License](#license)
 
 ## Global illumination
 
@@ -27,7 +27,7 @@ GI is off in new projects. Turn it on in the project settings under **Rendering 
 | Reuse assets | Import glTF or GLB models, edit materials and turn groups of objects into prefabs. |
 | Create 2D gameplay | Use the sprite, animation and UI editors. |
 | Inspect rendering | Open **Debugging → Profiler** for GPU timings and render graph dependencies. Press **F1** in the scene view to return to normal shading. |
-| Extend the editor | Manage packages in **Tools → Add-ons** or [build a native or script add-on](Engine/doc/EDITOR_PACKAGES.md). |
+| Extend the editor | Write your own windows and menu entries in C++ inside the project: [editor tools](Engine/README.md#editor-tools). Manage packages in **Tools → Add-ons** or start from the examples in [`Examples/addons`](Examples/addons). |
 | Export a game | Choose the start scene and build order in **Project → Scenes and Build**. |
 
 This source distribution includes the engine, editor, SDK build tools and developer add-ons.
@@ -67,7 +67,7 @@ int main()
 }
 ```
 
-Link the program to `engine_krom_wrapper_win32` on Windows or `engine_krom_wrapper_glfw` on Linux, add the graphics backend with `krom_link_self_registering_addon(<target> engine_vulkan)` and stage the engine shaders with `krom_copy_assets(<target>)`. Start the program from its output folder, because it loads the shaders from there. The [API overview](Engine/doc/KROM_ENGINE_API_OVERVIEW.md) and [API reference](Engine/doc/KROM_ENGINE_API_REFERENCE.md) describe the functions.
+Link the program to `engine_krom_wrapper_win32` on Windows or `engine_krom_wrapper_glfw` on Linux, add the graphics backend with `krom_link_self_registering_addon(<target> engine_vulkan)` and stage the engine shaders with `krom_copy_assets(<target>)`. Start the program from its output folder, because it loads the shaders from there. The functions are declared in [`nyx.h`](Engine/include/nyx.h) and [`nyx2d.h`](Engine/include/nyx2d.h).
 
 ## Build and run on Windows
 
@@ -90,7 +90,7 @@ Use **Open Project** to load an existing project. Change the interface language 
 
 ## Run a game in the browser
 
-The WebGPU export (beta) needs extra tools. Install them once from the repository root with `bash Engine/tools/setup_webgpu.sh` on Linux or `Engine/tools/setup_webgpu.ps1` on Windows. They use about 1.2 GB. Then choose **Project → Test Scene in Browser (WebGPU Beta)**. See the [WebGPU guide](Engine/doc/WEBGPU.md).
+The WebGPU export (beta) needs extra tools. Install them once from the repository root with `bash Engine/tools/setup_webgpu.sh` on Linux or `Engine/tools/setup_webgpu.ps1` on Windows. They use about 1.2 GB. Then choose **Project → Test Scene in Browser (WebGPU Beta)**. If Chrome on Linux reports that WebGPU is not enabled, enable `chrome://flags/#enable-vulkan` and restart it.
 
 ## Source layout
 

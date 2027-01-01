@@ -1,7 +1,7 @@
 // =============================================================================
 // KROM Engine - app/KromEditorAppMcpParticles.cpp
 //
-// Editor MCP tools for particle effects (doc/MCP.md): particle_get reads an effect
+// Editor MCP tools for particle effects: particle_get reads an effect
 // prefab (objects, offsets, emitter values in the file format), particle_edit
 // changes it in the particle window like the user does (one undo step per call),
 // particle_preview opens it there, moves the playhead and returns the preview.

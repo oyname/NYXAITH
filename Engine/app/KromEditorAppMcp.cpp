@@ -1,7 +1,7 @@
 // =============================================================================
 // KROM Engine - app/KromEditorAppMcp.cpp
 //
-// Editor MCP server (doc/MCP.md): phase 1 tools read the running editor, phase 2
+// Editor MCP server: phase 1 tools read the running editor, phase 2
 // tools change only the view (camera, debug view, live render options) or open
 // a project/scene without writing files; phase 3 tools change the scene with
 // undo. Every tool runs on the main thread inside the editor loop via

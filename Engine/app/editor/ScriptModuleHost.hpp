@@ -4,9 +4,11 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace engine::ecs { class World; }
+namespace Nyx::Editor { struct Registration; }
 namespace engine::app {
 
 class ScriptModuleHost
@@ -92,5 +94,38 @@ private:
     std::filesystem::path m_builtLibrary;
     std::filesystem::file_time_type m_builtTime{};
     std::vector<std::filesystem::path> m_scriptFiles;
+};
+
+// The project's editor tools (Assets/Editor, include/nyx_editor.h): a module of
+// its own next to the scripts, loaded from a private copy in the same way.
+class EditorToolModule
+{
+public:
+    // Source files with their times, sorted; empty without a .cpp file.
+    using Sources = std::vector<std::pair<std::filesystem::path, std::filesystem::file_time_type>>;
+
+    EditorToolModule() = default;
+    ~EditorToolModule();
+    EditorToolModule(const EditorToolModule&) = delete;
+    EditorToolModule& operator=(const EditorToolModule&) = delete;
+
+    static std::string TargetName(const std::string& projectTarget);
+    static std::filesystem::path LibraryPath(const std::filesystem::path& buildDir, const std::string& projectTarget);
+    static Sources FindSources(const std::filesystem::path& projectRoot);
+    static bool NeedsBuild(const std::filesystem::path& projectRoot, const std::filesystem::path& library);
+
+    // The entries of the new module. `release` runs once it is known to be usable
+    // and must destroy every object of the old one. nullptr: the old one stays.
+    const Nyx::Editor::Registration* Load(const std::filesystem::path& library, const std::filesystem::path& projectRoot,
+                                          const std::function<void()>& release, std::string& error);
+    void Unload();
+    bool IsLoaded() const noexcept { return m_module != nullptr; }
+    bool LibraryChanged(const std::filesystem::path& library) const;
+
+private:
+    void* m_module = nullptr;
+    std::filesystem::path m_copyDirectory;
+    std::filesystem::path m_sourceLibrary;
+    std::filesystem::file_time_type m_sourceTime{};
 };
 }

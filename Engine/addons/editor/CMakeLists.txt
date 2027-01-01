@@ -45,6 +45,7 @@ add_library(engine_editor STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/EditorParticleCurves.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/EditorSerialization.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/EditorExtension.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/EditorTools.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/EditorPrefabWindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/EditorComponentClipboard.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/EditorThumbnailCache.cpp

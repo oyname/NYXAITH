@@ -44,7 +44,7 @@ def node_executable():
                 return str(version/name)
     node = shutil.which("node")
     if not node:
-        raise RuntimeError(f"WebGPU IBL requires Node.js. Check {SDK/'node'} or PATH. See doc/WEBGPU.md")
+        raise RuntimeError(f"WebGPU IBL requires Node.js. Check {SDK/'node'} or PATH.")
     return node
 
 
@@ -65,7 +65,7 @@ def setup():
     for exe in ("cmake", "ninja", "emcmake", "emcc"):
         if not shutil.which(exe):
             script = "setup_webgpu.ps1" if os.name == "nt" else "setup_webgpu.sh"
-            raise RuntimeError(f"Missing tool {exe}. Run {ROOT/'tools'/script} once. See doc/WEBGPU.md")
+            raise RuntimeError(f"Missing tool {exe}. Run {ROOT/'tools'/script} once.")
 
 
 def refresh_bindings(project, editor):
@@ -183,7 +183,7 @@ def stage(project, data, scene, resources=None, report=None):
         config["sceneOrder"] = sorted(scenes)
     config["editorScene"] = f'Assets/Scenes/{config["sceneOrder"][0]}.json'
     (data/"krom-project.json").write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
-    print("WebGPU basic: sprites, UI, text, static meshes and one directional light. See doc/WEBGPU.md.")
+    print("WebGPU basic: sprites, UI, text, static meshes and one directional light.")
     print("Experimental ?quality=1: HDR, AgX, cascaded directional shadows, SSR, optional baked IBL.")
     for warning in sorted(warnings):
         print("Warning:", warning)

@@ -7,6 +7,7 @@
 #include "addons/script/ScriptList.hpp"
 #include "core/PathUtf8.hpp"
 #include "ecs/World.hpp"
+#include "nyx_editor.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -82,24 +83,27 @@ bool ScriptLibrariesChanged(const fs::path& library, fs::file_time_type stamp)
         std::any_of(dependencies.shared.begin(), dependencies.shared.end(), changed);
 }
 
+void AppendSourceFiles(const fs::path& folder, std::vector<fs::path>& files)
+{
+    std::error_code ec;
+    if (!fs::exists(folder, ec)) return;
+    // Verzeichnis-Zeitstempel erfassen auch entfernte/umbenannte Quellen,
+    // wenn der Editor erst danach geoeffnet wurde.
+    files.push_back(folder);
+    for (const auto& entry : fs::recursive_directory_iterator(folder))
+    {
+        if (entry.is_directory()) { files.push_back(entry.path()); continue; }
+        const auto ext = entry.path().extension();
+        if (entry.is_regular_file() && (ext == ".h" || ext == ".hpp" || ext == ".cpp" || ext == ".cxx"))
+            files.push_back(entry.path());
+    }
+}
+
 std::vector<fs::path> ScriptFiles(const fs::path& root)
 {
     std::vector<fs::path> files;
-    for (const auto& folder : {root / "Assets/Scripts", root / "scripts"})
-    {
-        std::error_code ec;
-        if (!fs::exists(folder, ec)) continue;
-        // Verzeichnis-Zeitstempel erfassen auch entfernte/umbenannte Quellen,
-        // wenn der Editor erst danach geoeffnet wurde.
-        files.push_back(folder);
-        for (const auto& entry : fs::recursive_directory_iterator(folder))
-        {
-            if (entry.is_directory()) { files.push_back(entry.path()); continue; }
-            const auto ext = entry.path().extension();
-            if (entry.is_regular_file() && (ext == ".h" || ext == ".hpp" || ext == ".cpp" || ext == ".cxx"))
-                files.push_back(entry.path());
-        }
-    }
+    AppendSourceFiles(root / "Assets/Scripts", files);
+    AppendSourceFiles(root / "scripts", files);
     if (fs::exists(root / "generated/ScriptBindings.cpp"))
         files.push_back(root / "generated/ScriptBindings.cpp");
     std::sort(files.begin(), files.end());
@@ -613,23 +617,37 @@ bool ScriptModuleHost::CheckSharedEngineHeadersWith(const NinjaDependencyQuery& 
     return false;
 }
 
-bool ScriptModuleHost::Swap(const fs::path& library, ecs::World& world,
-                            script::ScriptRegistry& registry, std::string& error, const fs::path& projectRoot)
+namespace {
+// A private copy of a module library, loaded and connected to the editor.
+struct LoadedModule
 {
-    void* candidate = nullptr;
-    script::ScriptRegistry candidateRegistry;
+    void* module = nullptr;
     fs::path copyDirectory;
+    fs::path pdb;
+    fs::file_time_type stamp{};
+};
+
+void ReleaseModule(void* module, const fs::path& copyDirectory)
+{
+    CloseModule(module);
+    if (!copyDirectory.empty()) { std::error_code ignored; fs::remove_all(copyDirectory, ignored); }
+}
+
+// Throws with the message for the user; nothing stays loaded then.
+LoadedModule LoadModuleCopy(const fs::path& library, const fs::path& projectRoot, bool removeOrphans)
+{
+    LoadedModule loaded;
     try
     {
         static std::atomic<uint64_t> serial{0};
-        const auto stamp = fs::last_write_time(library);
-        if (ScriptLibrariesChanged(library, stamp))
+        loaded.stamp = fs::last_write_time(library);
+        if (ScriptLibrariesChanged(library, loaded.stamp))
             throw std::runtime_error(Translate("script.dll_stale"));
         const auto copyRoot = library.parent_path().parent_path() / "script_modules" / library.stem();
         fs::create_directories(copyRoot);
         // Nur verwaiste Kopien dieses Projekts entfernen. Geladene Dateien sind unter
         // Windows gesperrt; Verzeichnisse lebender Editoren bleiben ueberall bestehen.
-        if (!m_module)
+        if (removeOrphans)
             for (const auto& entry : fs::directory_iterator(copyRoot))
             {
                 if (!entry.is_directory() || PathToUtf8(entry.path().filename()).rfind("session_", 0) != 0 ||
@@ -637,21 +655,21 @@ bool ScriptModuleHost::Swap(const fs::path& library, ecs::World& world,
                 std::error_code ignored;
                 fs::remove_all(entry.path(), ignored);
             }
-        copyDirectory = copyRoot / ("session_" + std::to_string(CurrentProcessId()) + "_" +
+        loaded.copyDirectory = copyRoot / ("session_" + std::to_string(CurrentProcessId()) + "_" +
             std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" + std::to_string(++serial));
-        fs::create_directories(copyDirectory);
-        const auto copy = copyDirectory / library.filename();
+        fs::create_directories(loaded.copyDirectory);
+        const auto copy = loaded.copyDirectory / library.filename();
         fs::copy_file(library, copy);
         // PDBALTPATH enthaelt nur den Basisnamen: der Debugger findet diese private
         // Kopie neben der Schatten-DLL und sperrt nie die Build-Ausgabe. Nur die
         // zur DLL gehoerende PDB kopieren, nicht die aller frueheren Links.
-        const auto pdb = ReferencedPdb(library);
-        if (!pdb.empty() && fs::exists(library.parent_path() / pdb))
-            fs::copy_file(library.parent_path() / pdb, copyDirectory / pdb);
+        loaded.pdb = ScriptModuleHost::ReferencedPdb(library);
+        if (!loaded.pdb.empty() && fs::exists(library.parent_path() / loaded.pdb))
+            fs::copy_file(library.parent_path() / loaded.pdb, loaded.copyDirectory / loaded.pdb);
         std::string loadError;
-        candidate = platform::LoadDynamicModule(copy, loadError);
-        if (!candidate) throw std::runtime_error(TranslateWithValue("script.dll_load_failed", loadError));
-        const auto module = candidate;
+        loaded.module = platform::LoadDynamicModule(copy, loadError);
+        if (!loaded.module) throw std::runtime_error(TranslateWithValue("script.dll_load_failed", loadError));
+        const auto module = loaded.module;
         if (!projectRoot.empty())
         {
             const auto origin = reinterpret_cast<const char* (*)()>(platform::FindDynamicSymbol(module, "KromScriptModuleProjectRoot"));
@@ -663,8 +681,7 @@ bool ScriptModuleHost::Swap(const fs::path& library, ecs::World& world,
         const auto version = reinterpret_cast<script::ScriptModuleVersionFn>(platform::FindDynamicSymbol(module, "KromScriptModuleApiVersion"));
         const auto abi = reinterpret_cast<script::ScriptModuleAbiFn>(platform::FindDynamicSymbol(module, "KromScriptModuleAbi"));
         const auto init = reinterpret_cast<script::ScriptModuleInitFn>(platform::FindDynamicSymbol(module, "KromScriptModuleInit"));
-        const auto registerScripts = reinterpret_cast<script::RegisterGameScriptsFn>(platform::FindDynamicSymbol(module, "KromRegisterGameScripts"));
-        if (!version || version() != script::ScriptModuleAbiVersion || !abi || !init || !registerScripts ||
+        if (!version || version() != script::ScriptModuleAbiVersion || !abi || !init ||
             !script::CompatibleScriptModuleAbi(abi()))
             throw std::runtime_error(Translate("script.dll_incompatible"));
         script::ScriptHostApi api;
@@ -672,29 +689,49 @@ bool ScriptModuleHost::Swap(const fs::path& library, ecs::World& world,
         api.log = &ForwardLog;
         api.minLogLevel = Debug::MinLevel;
         if (!init(&api)) throw std::runtime_error(Translate("script.dll_init_failed"));
+        return loaded;
+    }
+    catch (...)
+    {
+        ReleaseModule(loaded.module, loaded.copyDirectory);
+        throw;
+    }
+}
+}
+
+bool ScriptModuleHost::Swap(const fs::path& library, ecs::World& world,
+                            script::ScriptRegistry& registry, std::string& error, const fs::path& projectRoot)
+{
+    LoadedModule candidate;
+    script::ScriptRegistry candidateRegistry;
+    try
+    {
+        candidate = LoadModuleCopy(library, projectRoot, !m_module);
+        const auto registerScripts = reinterpret_cast<script::RegisterGameScriptsFn>(
+            platform::FindDynamicSymbol(candidate.module, "KromRegisterGameScripts"));
+        if (!registerScripts) throw std::runtime_error(Translate("script.dll_incompatible"));
         registerScripts(candidateRegistry);
         // Alles, was vor dem Detach scheitern kann, vorbereiten; alte DLL bleibt aktiv.
         auto scriptFiles = projectRoot.empty() ? std::vector<fs::path>{} : ScriptFiles(projectRoot);
         script::DetachScriptObjects(world, registry);
         registry.Clear();
-        CloseModule(m_module);
-        if (!m_copyDirectory.empty()) { std::error_code ignored; fs::remove_all(m_copyDirectory, ignored); }
-        m_module = candidate;
-        candidate = nullptr;
-        m_copyDirectory = std::move(copyDirectory);
+        ReleaseModule(m_module, m_copyDirectory);
+        m_module = candidate.module;
+        m_copyDirectory = std::move(candidate.copyDirectory);
+        candidate.module = nullptr;
+        candidate.copyDirectory.clear();
         m_sourceLibrary = library;
-        m_sourceTime = stamp;
+        m_sourceTime = candidate.stamp;
         m_scriptFiles = std::move(scriptFiles);
         registry = std::move(candidateRegistry);
         script::ReattachScriptObjects(world, registry);
-        RemoveStaleLinkPdbs(library, pdb);
+        RemoveStaleLinkPdbs(library, candidate.pdb);
         return true;
     }
     catch (const std::exception& exception) { error = exception.what(); }
     catch (...) { error = Translate("script.dll_load_unknown"); }
     candidateRegistry.Clear();
-    CloseModule(candidate);
-    if (!copyDirectory.empty()) { std::error_code ignored; fs::remove_all(copyDirectory, ignored); }
+    ReleaseModule(candidate.module, candidate.copyDirectory);
     return false;
 }
 
@@ -708,5 +745,92 @@ void ScriptModuleHost::Unload(ecs::World* world, script::ScriptRegistry& registr
     m_scriptFiles.clear();
     if (!m_copyDirectory.empty()) { std::error_code ignored; fs::remove_all(m_copyDirectory, ignored); }
     m_copyDirectory.clear();
+}
+
+EditorToolModule::~EditorToolModule()
+{
+    if (m_module) Debug::LogError("EditorToolModule: Unload is missing before destruction.");
+}
+
+std::string EditorToolModule::TargetName(const std::string& projectTarget)
+{
+    return "krom_editor_tools_" + projectTarget;
+}
+
+fs::path EditorToolModule::LibraryPath(const fs::path& buildDir, const std::string& projectTarget)
+{
+    const auto target = TargetName(projectTarget);
+    if (const auto path = build::TargetPath(buildDir, target); !path.empty()) return path;
+    return buildDir / "bin" / PathFromUtf8(std::string(build::ModulePrefix) + target + build::ModuleSuffix);
+}
+
+EditorToolModule::Sources EditorToolModule::FindSources(const fs::path& projectRoot)
+{
+    Sources result;
+    std::vector<fs::path> files;
+    AppendSourceFiles(projectRoot / "Assets/Editor", files);
+    std::sort(files.begin(), files.end());
+    bool code = false;
+    for (const auto& file : files)
+    {
+        if (fs::is_directory(file)) continue;   // backup files of text editors touch the folder
+        code = code || file.extension() == ".cpp" || file.extension() == ".cxx";
+        result.emplace_back(file, fs::last_write_time(file));
+    }
+    if (!code) result.clear();
+    return result;
+}
+
+bool EditorToolModule::NeedsBuild(const fs::path& projectRoot, const fs::path& library)
+{
+    if (!fs::exists(library)) return true;
+    const auto stamp = fs::last_write_time(library);
+    if (ScriptLibrariesChanged(library, stamp)) return true;
+    std::vector<fs::path> files;
+    AppendSourceFiles(projectRoot / "Assets/Editor", files);
+    return std::any_of(files.begin(), files.end(), [stamp](const auto& file) { return fs::last_write_time(file) > stamp; });
+}
+
+bool EditorToolModule::LibraryChanged(const fs::path& library) const
+{
+    return !m_module || library != m_sourceLibrary || !fs::exists(library) || fs::last_write_time(library) != m_sourceTime;
+}
+
+const Nyx::Editor::Registration* EditorToolModule::Load(const fs::path& library, const fs::path& projectRoot,
+                                                        const std::function<void()>& release, std::string& error)
+{
+    LoadedModule candidate;
+    try
+    {
+        candidate = LoadModuleCopy(library, projectRoot, !m_module);
+        const auto version = reinterpret_cast<uint32_t (*)()>(
+            platform::FindDynamicSymbol(candidate.module, "NyxEditorModuleVersion"));
+        const auto entries = reinterpret_cast<const Nyx::Editor::Registration* (*)()>(
+            platform::FindDynamicSymbol(candidate.module, "NyxEditorModuleEntries"));
+        if (!version || version() != Nyx::Editor::ApiVersion || !entries)
+            throw std::runtime_error(Translate("script.dll_incompatible"));
+        const auto* first = entries();
+        if (!first) throw std::runtime_error(Translate("editor_tools.nothing_registered"));
+        release();
+        ReleaseModule(m_module, m_copyDirectory);
+        m_module = candidate.module;
+        m_copyDirectory = candidate.copyDirectory;
+        m_sourceLibrary = library;
+        m_sourceTime = candidate.stamp;
+        RemoveStaleLinkPdbs(library, candidate.pdb);
+        return first;
+    }
+    catch (const std::exception& exception) { error = exception.what(); }
+    catch (...) { error = Translate("script.dll_load_unknown"); }
+    if (candidate.module != m_module) ReleaseModule(candidate.module, candidate.copyDirectory);
+    return nullptr;
+}
+
+void EditorToolModule::Unload()
+{
+    ReleaseModule(m_module, m_copyDirectory);
+    m_module = nullptr;
+    m_copyDirectory.clear();
+    m_sourceLibrary.clear();
 }
 }

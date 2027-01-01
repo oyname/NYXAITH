@@ -1,7 +1,7 @@
 // =============================================================================
 // KROM Engine - app/KromEditorAppMcpAnimation.cpp
 //
-// Editor MCP tools for animation controllers (doc/MCP.md): controller_get reads
+// Editor MCP tools for animation controllers: controller_get reads
 // the controller open in the graph window (working copy, problems, selection,
 // shown layer, the figure's bones), controller_preview starts/stops the
 // controller preview, sets its parameters and reports what plays (per layer),

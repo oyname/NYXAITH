@@ -21,7 +21,7 @@ class Packages(unittest.TestCase):
         self.out = self.root / "packages"
         (self.root / "CMakeLists.txt").write_text("project(Test VERSION 1.2.3)")
         for name in ["bin/tools/dxc.exe", "bin/KromCore.dll", "cmake/KromConfig.cmake", "LICENSE",
-                     "include/EditorAddon.h", "sources/app/editor_scene_runtime.cpp", "Examples/addons/SceneMeter/SceneMeter.cpp", "Examples/addons/EDITOR_PACKAGES.md",
+                     "include/EditorAddon.h", "sources/app/editor_scene_runtime.cpp", "Examples/addons/SceneMeter/SceneMeter.cpp",
                      "bin/krom_addon_host.exe", "bin/Addons/SceneMeter/SceneMeter.dll", "bin/Addons/SceneMeter/addon.manifest",
                      "bin/Addons/ViewTools/addon.manifest", "bin/Addons/ViewTools/ViewTools.kas",
                      "bin/nyxaith_editor_dx11.exe", "bin/nyxaith_editor_dx12.exe", "bin/nyxaith_editor_vulkan.exe"]:
@@ -44,7 +44,6 @@ class Packages(unittest.TestCase):
         (self.sdk / "Examples/addons/EDITOR_PAKETE.de.md").write_text("stale")
         release.pack(self.root, self.out, "sdk", self.sdk)
         with zipfile.ZipFile(next(self.out.glob("sdk-*.zip"))) as archive:
-            self.assertTrue(any(name.endswith("/EDITOR_PACKAGES.md") for name in archive.namelist()))
             self.assertFalse(any(name.endswith(".de.md") for name in archive.namelist()))
 
     def test_components(self):

@@ -58,6 +58,7 @@
 #include "core/AtomicTextFile.hpp"
 #include "addons/editor/EditorLocalization.hpp"
 #include "addons/editor/EditorPrefabWindow.hpp"
+#include "addons/editor/EditorTools.hpp"
 #include "addons/editor/EditorScriptAssets.hpp"
 #include "addons/shadow/ShadowFeature.hpp"
 #include "addons/gtao/GtaoFeature.hpp"
@@ -2496,6 +2497,7 @@ bool KromEditorApp::Initialize(const KromEditorAppConfig& config)
             m_platform.reset();
         }
 #ifdef KROM_EDITOR_HAS_IMGUI
+        UnloadEditorToolModule();
         m_editorFrameCtx.reset();
 #endif
         m_scriptModule.Unload(m_world.get(), m_scriptRegistry);
@@ -2522,6 +2524,8 @@ bool KromEditorApp::Initialize(const KromEditorAppConfig& config)
         renderer::addons::editor::RegisterEditorComponents(m_componentRegistry);
         RegisterPrefabInstanceComponent(m_componentRegistry);
         RegisterKromExtensions();
+        renderer::addons::editor::RegisterEditorTools({[this] { m_editorToolRebuild = true; },
+            [this](const std::string& name) { CreateEditorTool(name); }});
         renderer::addons::editor::RegisterEditorExtensionComponents(m_componentRegistry);
 #endif
         m_engineSchemaRegistered = true;
@@ -2783,7 +2787,7 @@ bool KromEditorApp::Initialize(const KromEditorAppConfig& config)
             const auto script = root / "tools/web_export.py";
             if (python.empty() || !std::filesystem::exists(script))
             {
-                ReportScriptBuildError("WebGPU SDK: " + PathToUtf8(root / "doc/WEBGPU.md"));
+                ReportScriptBuildError("WebGPU: Python 3 or " + PathToUtf8(script) + " is missing");
                 return false;
             }
             const auto bindings = renderer::addons::editor::RefreshCppScriptProject(*m_editorFrameCtx);
@@ -3695,6 +3699,7 @@ int KromEditorApp::Run(IAppScene& scene)
 #ifdef KROM_EDITOR_HAS_IMGUI
         // Ein fertiger Script-Build kann Play in diesem Frame starten.
         PollRuntimeBuild();
+        PollEditorTools(m_editorFrameCtx ? m_editorFrameCtx->deltaSeconds : 0.f);
 #endif
         // Editor work that must see the current local transforms; in play it runs
         // inside RunFrame right before the TransformSystem.
@@ -4786,6 +4791,7 @@ bool KromEditorApp::LoadProjectFile(const std::string& projectPath, bool stageIn
         SaveEditorSettings(m_projectRoot, m_editorFrameCtx->state, m_currentSceneName);
 
     StopEditorPlay();
+    UnloadEditorToolModule();
     m_scriptModule.Unload(m_world.get(), m_scriptRegistry);
     m_projectRoot = projectRoot;
     m_lastRuntimeBuildDir.clear();
@@ -5215,6 +5221,7 @@ bool KromEditorApp::CreateEditorProject(const std::string& projectName,
     // Like LoadProjectFile: end Play first. Otherwise the play stash of the old
     // project survives the switch and Stop restores the old scene into the new one.
     StopEditorPlay();
+    UnloadEditorToolModule();
 
     std::vector<EntityID> entities;
     if (m_world)
@@ -7202,6 +7209,133 @@ KromEditorApp::ScriptBuildStart KromEditorApp::StartProjectScriptBuild(std::func
     return ScriptBuildStart::UpToDate;
 }
 
+void KromEditorApp::PollEditorTools(float deltaSeconds)
+{
+    if (!m_editorFrameCtx || !m_world || m_projectRoot.empty() || m_playActive ||
+        m_runtimeBuildJob || build::addonBuildActive)
+        return;
+    m_editorToolPoll += deltaSeconds;
+    if (m_editorToolPoll < 1.f && !m_editorToolRebuild)
+        return;
+    m_editorToolPoll = 0.f;
+    const bool rebuild = std::exchange(m_editorToolRebuild, false);
+    try
+    {
+        auto sources = EditorToolModule::FindSources(m_projectRoot);
+        if (sources.empty())
+        {
+            if (m_editorTools.IsLoaded())
+                UnloadEditorToolModule();
+            m_editorToolSources.clear();
+            return;
+        }
+        if (!rebuild && sources == m_editorToolSources)
+            return;
+        // A file may still be in the middle of being written.
+        const auto now = std::filesystem::file_time_type::clock::now();
+        if (!rebuild && std::any_of(sources.begin(), sources.end(), [&](const auto& source) {
+                return source.second <= now && now - source.second < std::chrono::milliseconds(500); }))
+            return;
+        // Noted before the attempt: after an error the next try waits for a change.
+        m_editorToolSources = std::move(sources);
+
+        std::string error;
+        if (!CheckScriptEngineLibraries(error)) { ReportScriptBuildError(error); return; }
+        const auto& paths = GetEnginePaths();
+        const auto buildDir = paths.sdk ? m_lastRuntimeBuildDir : paths.engineBuildDir;
+        if (!rebuild && !buildDir.empty() &&
+            !EditorToolModule::NeedsBuild(m_projectRoot, EditorToolModule::LibraryPath(buildDir, m_projectRuntimeTarget)))
+        {
+            LoadEditorToolModule();
+            return;
+        }
+        (void)StartRuntimeBuild(paths.sdk ? std::filesystem::path{} : buildDir, [this](bool ok) {
+            if (ok)
+                LoadEditorToolModule();
+            else if (!m_buildJobCancelled)
+                ReportScriptBuildError(Translate("editor_tools.build_failed"));
+        }, EditorToolModule::TargetName(m_projectRuntimeTarget));
+    }
+    catch (const std::exception& exception) { ReportScriptBuildError(exception.what()); }
+}
+
+void KromEditorApp::LoadEditorToolModule()
+{
+    const auto& paths = GetEnginePaths();
+    const auto buildDir = paths.sdk ? m_lastRuntimeBuildDir : paths.engineBuildDir;
+    const auto library = EditorToolModule::LibraryPath(buildDir, m_projectRuntimeTarget);
+    if (!m_editorTools.LibraryChanged(library))
+        return;
+    std::string error;
+    const Nyx::Editor::Registration* entries = nullptr;
+    // Same checks as for the scripts: both use the engine's types directly.
+    if (CheckScriptEngineLibraries(error) &&
+        (paths.sdk || ScriptModuleHost::CheckSharedEngineHeaders(build::CachedMakeProgram(paths.engineBuildDir),
+            paths.engineBuildDir, paths.engineSourceDir, CurrentExecutablePath(),
+            EditorToolModule::TargetName(m_projectRuntimeTarget), error, m_projectRoot)))
+        entries = m_editorTools.Load(library, m_projectRoot,
+            [this] { renderer::addons::editor::UnloadEditorTools(m_editorFrameCtx.get()); }, error);
+    if (!entries)
+    {
+        ReportScriptBuildError(error);
+        return;
+    }
+    renderer::addons::editor::LoadEditorTools(*m_editorFrameCtx, entries);
+    m_editorFrameCtx->lastFileMessage = Translate("editor_tools.loaded");
+}
+
+void KromEditorApp::UnloadEditorToolModule()
+{
+    renderer::addons::editor::UnloadEditorTools(m_editorFrameCtx.get());
+    m_editorTools.Unload();
+    m_editorToolSources.clear();
+}
+
+// Copies templates/editor/<name>.cpp into the project. The new tool gets a free
+// number; the examples exist once.
+void KromEditorApp::CreateEditorTool(const std::string& templateName)
+{
+    if (!m_editorFrameCtx) return;
+    if (m_projectRoot.empty()) { ReportScriptBuildError(Translate("project.no_project")); return; }
+    namespace fs = std::filesystem;
+    const auto& paths = GetEnginePaths();
+    const fs::path source = (paths.sdk ? paths.projectTemplateDir.parent_path() : paths.engineSourceDir / "templates") /
+                            "editor" / (templateName + ".cpp");
+    const fs::path directory = m_projectRoot / "Assets" / "Editor";
+    std::ifstream in(source, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::string name = templateName;
+    std::error_code ec;
+    if (templateName == "NewTool")
+    {
+        const std::string placeholder = "MyTool";
+        name = placeholder;
+        for (int i = 2; fs::exists(directory / (name + ".cpp"), ec); ++i)
+            name = placeholder + std::to_string(i);
+        for (size_t at = text.find(placeholder); at != std::string::npos; at = text.find(placeholder, at + name.size()))
+            text.replace(at, placeholder.size(), name);
+    }
+    const fs::path target = directory / (name + ".cpp");
+    if (fs::exists(target, ec))
+    {
+        m_editorFrameCtx->lastFileMessage = TranslateWithValue("editor_tools.exists", name + ".cpp");
+        (void)renderer::addons::editor::RevealEditorAsset(*m_editorFrameCtx, "Editor/" + name + ".cpp");
+        return;
+    }
+    fs::create_directories(directory, ec);
+    std::ofstream out;
+    if (!text.empty() && !ec) out.open(target, std::ios::binary);
+    out << text;
+    out.close();
+    if (text.empty() || ec || !out)
+    {
+        ReportScriptBuildError(Translate("editor_tools.create_failed") + PathToUtf8(text.empty() ? source : target));
+        return;
+    }
+    m_editorFrameCtx->lastFileMessage = TranslateWithValue("editor_tools.created", name + ".cpp");
+    (void)renderer::addons::editor::RevealEditorAsset(*m_editorFrameCtx, "Editor/" + name + ".cpp");
+}
+
 bool KromEditorApp::StartEditorPlay()
 {
     if (RejectUnavailableSdkBuild()) return false;
@@ -8976,7 +9110,7 @@ bool KromEditorApp::StageProjectExport(ProjectExportPlan& plan)
     const std::filesystem::path sourceAssets = m_projectRoot / sourceFolder;
     for (const auto& entry : std::filesystem::directory_iterator(sourceAssets, ec))
     {
-        if (entry.is_directory() && entry.path().filename() == "Scripts")
+        if (entry.is_directory() && (entry.path().filename() == "Scripts" || entry.path().filename() == "Editor"))
             continue;
         const std::filesystem::path target = plan.stagingDir / PathFromUtf8(exportAssetRoot) / entry.path().filename();
         constexpr auto options = std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing;
@@ -9922,6 +10056,7 @@ void KromEditorApp::Shutdown()
     m_game.Shutdown();
     m_skinning.reset();   // before the device goes away
     m_playActive = false;
+    UnloadEditorToolModule();
 #endif
     m_scriptModule.Unload(m_world.get(), m_scriptRegistry);
 

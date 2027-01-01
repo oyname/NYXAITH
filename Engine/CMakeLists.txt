@@ -775,6 +775,7 @@ module=$<TARGET_FILE:Krom::KromModuleRegistry>
 ")
     foreach(_root IN LISTS KROM_PROJECT_ROOTS)
         krom_add_project_script_module("${_root}")
+        krom_add_project_editor_module("${_root}")
     endforeach()
 endif()
 
@@ -1323,6 +1324,17 @@ if(TARGET engine_editor)
     # Same file names as the project modules: no "lib" prefix on Linux.
     set_target_properties(script_module_fixture script_module_preinit script_module_bad_abi PROPERTIES PREFIX "")
     add_dependencies(krom_tests script_module_preinit script_module_bad_abi)
+    # With the templates, so a change of nyx_editor.h cannot break them unnoticed.
+    target_sources(krom_tests PRIVATE tests/test_editor_tools.cpp)
+    file(GLOB _editor_templates CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/templates/editor/*.cpp")
+    add_library(editor_tools_fixture SHARED tests/script_module_fixture/EditorTools.cpp ${_editor_templates}
+        addons/script/ScriptModuleEntry.cpp)
+    target_link_libraries(editor_tools_fixture PRIVATE engine_script)
+    target_compile_definitions(editor_tools_fixture PRIVATE NYX_EDITOR_MODULE=1
+        KROM_SCRIPT_PROJECT_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/tests/script_module_fixture")
+    krom_script_module_options(editor_tools_fixture)
+    set_target_properties(editor_tools_fixture PROPERTIES PREFIX "")
+    add_dependencies(krom_tests editor_tools_fixture)
 endif()
 if(TARGET engine_gltf)
     target_link_libraries(krom_tests PRIVATE engine_gltf)

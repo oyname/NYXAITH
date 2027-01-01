@@ -43,3 +43,9 @@ KROM_SCRIPT_EXPORT bool KromScriptModuleInit(const engine::script::ScriptHostApi
 #ifndef KROM_HAS_GAME_SCRIPTS
 KROM_SCRIPT_EXPORT void KromRegisterGameScripts(engine::script::ScriptRegistry&) {}
 #endif
+
+#ifdef NYX_EDITOR_MODULE
+#include "nyx_editor.h"
+KROM_SCRIPT_EXPORT uint32_t NyxEditorModuleVersion() { return Nyx::Editor::ApiVersion; }
+KROM_SCRIPT_EXPORT const Nyx::Editor::Registration* NyxEditorModuleEntries() { return Nyx::Editor::Registrations(); }
+#endif
