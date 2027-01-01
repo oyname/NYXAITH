@@ -1974,9 +1974,17 @@ void UpdateAssetTileScale()
     }
 }
 
+// Fill behind a selected or hovered tile, in the theme's accent colour.
+ImU32 AssetTileFill(float alpha)
+{
+    ImVec4 color = theme::kAccent;
+    color.w = alpha;
+    return ImGui::GetColorU32(color);
+}
+
 void DrawAssetTileSelectionFrame(ImDrawList* drawList, const ImVec2& min, const ImVec2& max)
 {
-    drawList->AddRect(min, max, IM_COL32(160, 200, 245, 255), 0.f, 0, 2.f);
+    drawList->AddRect(min, max, ImGui::GetColorU32(theme::kAccentHover), 0.f, 0, 2.f);
 }
 
 bool DrawAssetPreviewTile(AssetBrowserState& browser,
@@ -2003,7 +2011,7 @@ bool DrawAssetPreviewTile(AssetBrowserState& browser,
     ImDrawList* drawList = ImGui::GetWindowDrawList();
 
     if (selected)
-        drawList->AddRectFilled(previewMin, previewMax, IM_COL32(120, 165, 210, 70));
+        drawList->AddRectFilled(previewMin, previewMax, AssetTileFill(0.28f));
 
     if (thumb && thumb->imguiId && thumb->status == AssetBrowserState::PreviewStatus::Ready)
     {
@@ -2532,9 +2540,9 @@ static bool DrawIconTile(AssetBrowserState& browser,
     ImDrawList* drawList = ImGui::GetWindowDrawList();
 
     if (selected)
-        drawList->AddRectFilled(previewMin, previewMax, IM_COL32(120, 165, 210, 70), 3.f);
+        drawList->AddRectFilled(previewMin, previewMax, AssetTileFill(0.28f), 3.f);
     else if (hovered)
-        drawList->AddRectFilled(previewMin, previewMax, IM_COL32(120, 165, 210, 40), 3.f);
+        drawList->AddRectFilled(previewMin, previewMax, AssetTileFill(0.14f), 3.f);
 
     const ImVec2 iconMin(previewMin.x + kInset, previewMin.y + kInset);
     const float iconSize = kThumbSize - 2.f * kInset;

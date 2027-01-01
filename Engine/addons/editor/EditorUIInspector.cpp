@@ -185,7 +185,7 @@ static bool ComponentHeaderBar(const char* label, const char* glyph, ImU32 iconC
                 }
             }
             const float lineY = ImGui::GetIO().MousePos.y < mid ? min.y : max.y;
-            dl->AddLine(ImVec2(min.x, lineY), ImVec2(max.x, lineY), IM_COL32(90, 175, 255, 255), 2.f);
+            dl->AddLine(ImVec2(min.x, lineY), ImVec2(max.x, lineY), ImGui::GetColorU32(theme::kAccentHover), 2.f);
             ImGui::EndDragDropTarget();
         }
         // The whole header is the handle for reordering.

@@ -13,7 +13,7 @@ enum EditorThemeKind : int
 {
     kEditorThemeDark = 0,
     kEditorThemeLight = 1,
-    kEditorThemeGraphite = 2, // neutral grey, flat, orange toolbar
+    kEditorThemeGraphite = 2, // neutral grey, flat, orange accent
     kEditorThemeCount
 };
 

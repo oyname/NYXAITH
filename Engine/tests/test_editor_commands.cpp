@@ -3513,7 +3513,7 @@ static void TestAssetTileSelectionFrame(test::TestContext& ctx)
                 CHECK_EQ(ctx, browser.selectedPath, path);
                 const auto& vertices = content->DrawList->VtxBuffer;
                 CHECK(ctx, std::any_of(vertices.begin(), vertices.end(),
-                    [](const ImDrawVert& vertex) { return vertex.col == IM_COL32(160, 200, 245, 255); }));
+                    [](const ImDrawVert& vertex) { return vertex.col == ImGui::GetColorU32(theme::kAccentHover); }));
                 io.AddMouseButtonEvent(button, false);
                 frame();
             }
