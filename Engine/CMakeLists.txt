@@ -1325,8 +1325,9 @@ if(TARGET engine_editor)
     set_target_properties(script_module_fixture script_module_preinit script_module_bad_abi PROPERTIES PREFIX "")
     add_dependencies(krom_tests script_module_preinit script_module_bad_abi)
     # With the templates, so a change of nyx_editor.h cannot break them unnoticed.
-    target_sources(krom_tests PRIVATE tests/test_editor_tools.cpp)
-    file(GLOB _editor_templates CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/templates/editor/*.cpp")
+    target_sources(krom_tests PRIVATE tests/test_editor_tools.cpp tests/test_terrain_editor.cpp)
+    file(GLOB _editor_templates CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/templates/editor/*.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/templates/scripts/*.cpp")
     add_library(editor_tools_fixture SHARED tests/script_module_fixture/EditorTools.cpp ${_editor_templates}
         addons/script/ScriptModuleEntry.cpp)
     target_link_libraries(editor_tools_fixture PRIVATE engine_script)

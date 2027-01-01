@@ -224,11 +224,14 @@ void TestEditorToolSources(test::TestContext& ctx)
 }
 }
 
+void AddTerrainEditorTests(test::TestSuite& suite);   // test_terrain_editor.cpp
+
 int RunEditorToolTests()
 {
     test::TestSuite suite("Editor tools");
     suite.Add("sources", TestEditorToolSources);
     suite.Add("module, undo and errors", TestEditorTools);
+    AddTerrainEditorTests(suite);
     return suite.Run();
 }
 #else

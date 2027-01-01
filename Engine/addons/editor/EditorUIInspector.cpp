@@ -969,10 +969,11 @@ static void DrawScriptSection(EditorFrameContext& ctx, EntityID entity)
                                                     ImGuiTreeNodeFlags_OpenOnArrow);
             if (!inst.enabled)
                 ImGui::PopStyleColor();
-            // Arrow folds; a click on the name shows the script file.
-            if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
-                RevealScriptAsset(ctx, inst.className);
-            ImGui::SetItemTooltip("%s", Translate("script.reveal_toggle"));
+            // Arrow folds; a click on the name shows the script file. The row also counts as
+            // clicked under the remove icon: showing the file there would move the focus to
+            // the asset browser and cancel the icon's click. So it waits for the icon.
+            const bool rowClicked = ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen();
+            const bool rowTooltip = ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip);
             if (ImGui::BeginPopupContextItem("##script_ctx"))
             {
                 DrawScriptClipboardMenuItems(ctx, entity, static_cast<size_t>(i));
@@ -987,6 +988,10 @@ static void DrawScriptSection(EditorFrameContext& ctx, EntityID entity)
                 ImGui::PopStyleColor();
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("%s", Translate("script.remove"));
+                else if (rowClicked)
+                    RevealScriptAsset(ctx, inst.className);
+                else if (rowTooltip)
+                    ImGui::SetTooltip("%s", Translate("script.reveal_toggle"));
             }
 
             if (instOpen)
