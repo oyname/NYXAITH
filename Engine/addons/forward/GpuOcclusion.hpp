@@ -69,6 +69,8 @@ public:
 
     // Slot of the key in this frame; isNew when it was not mapped before.
     uint32_t Acquire(uint64_t key, uint64_t frame, bool& isNew);
+    // Slot of the key, ~0u when it is not mapped; does not count as seen.
+    [[nodiscard]] uint32_t Find(uint64_t key) const noexcept;
     // Frees the slots not seen since frame - kStaleFrames.
     void Evict(uint64_t frame);
     void Clear();
@@ -101,6 +103,11 @@ struct GpuCullFreeze
 };
 [[nodiscard]] GpuCullFreeze GpuCullDecideFreeze(bool freezeSetting, bool reset, bool frozenValid,
                                                 bool hasPrevInstances) noexcept;
+
+// Whether a box touches the volume of six planes (MeshletFrustumPlanes). While
+// frozen: an instance that was no candidate at the freeze is new inside the frozen
+// frustum and drawn, outside it was culled and stays hidden.
+[[nodiscard]] bool GpuCullBoxInPlanes(const float center[3], const float extents[3], const float planes[6][4]) noexcept;
 
 // CPU reference of the box test of gpu_cull.hlsl (BoxVisible), for tests:
 // pyramid as built by hiz::BuildHiZCpu, viewProj column-vector convention as

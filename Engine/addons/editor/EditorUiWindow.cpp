@@ -1196,7 +1196,9 @@ void DrawOverlay(ImDrawList& dl, const Document& doc, const graph_canvas::View& 
         if (const int hit = HitTest(doc, view.ToWorld(ImGui::GetIO().MousePos)); hit >= 0)
         {
             screenRect(doc.solved.boxes[static_cast<size_t>(hit)].rect, a, b);
-            dl.AddRect(a, b, theme::U32(theme::Hex(0x24B5F0, 0.5f)));
+            ImVec4 hover = theme::kAccentHover;
+            hover.w = 0.5f;
+            dl.AddRect(a, b, theme::U32(hover));
         }
     for (size_t i = 0; i < doc.selection.size(); ++i)
     {
@@ -1238,7 +1240,9 @@ void DrawOverlay(ImDrawList& dl, const Document& doc, const graph_canvas::View& 
     {
         const ImVec2 from = view.ToScreen(w.pressWorld), to = ImGui::GetIO().MousePos;
         const ImVec2 min(std::min(from.x, to.x), std::min(from.y, to.y)), max(std::max(from.x, to.x), std::max(from.y, to.y));
-        dl.AddRectFilled(min, max, theme::U32(theme::Hex(0x24B5F0, 0.12f)));
+        ImVec4 band = theme::kAccentHover;
+        band.w = 0.12f;
+        dl.AddRectFilled(min, max, theme::U32(band));
         dl.AddRect(min, max, accent);
     }
 }

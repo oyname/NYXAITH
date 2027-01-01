@@ -3423,7 +3423,7 @@ void KromEditorApp::RegisterMcpTools(engine::mcp::McpServer& server)
         R"j({"type":"object","required":["component"],"properties":{)j"
         R"j("id":{"type":"integer","description":"Stable id from scene_tree"},)j"
         R"j("name":{"type":"string","description":"Entity name, used when id is missing"},)j"
-        R"j("component":{"type":"string","description":"Component type: ColliderComponent, MeshComponent, AnimationPlayerComponent, AimConstraintComponent, TwoBoneIkComponent, FootPlacementComponent, RigidBodyComponent, OBBComponent, CharacterControllerComponent, AudioSourceComponent, AudioListenerComponent, ParticleEmitterComponent, ReflectionProbeComponent, PostProcessVolumeComponent, UiLayoutComponent, MaterialComponent or one of an editor extension"},)j"
+        R"j("component":{"type":"string","description":"Component type: ColliderComponent, MeshComponent, AnimationPlayerComponent, AimConstraintComponent, TwoBoneIkComponent, FootPlacementComponent, RigidBodyComponent, MeshColliderComponent (terrain and level meshes), VehicleComponent, OBBComponent, CharacterControllerComponent, AudioSourceComponent, AudioListenerComponent, ParticleEmitterComponent, ReflectionProbeComponent, PostProcessVolumeComponent, UiLayoutComponent, MaterialComponent or one of an editor extension"},)j"
         R"j("colliderShape":{"type":"string","enum":["box","sphere","capsule"],"description":"For ColliderComponent, default box"}}})j",
         [this, sceneEditBlocked, resolveEntity, entitySummary](McpCall& call) {
             if (call.state)

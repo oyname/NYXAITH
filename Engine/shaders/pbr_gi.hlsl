@@ -59,6 +59,37 @@ float KromSampleFarShadow(float2 pixelPos)
     return farShadowTex.Load(int3(int2(pixelPos), 0)).r;
 }
 
+// Bit 2 of giFlags: that light asks for rays at every distance (ShadowMethod::Ray).
+static const uint GI_FLAG_SUN_RAYS = 1u << 2u;
+
+bool KromSunTraced(uint lightIndex)
+{
+    return (giFlags & GI_FLAG_SUN_RAYS) != 0u && lightIndex + 1u == KromFarShadowLightPlusOne();
+}
+
+// The ray-traced shadow of the sun for this surface, at any distance. False where the
+// texture is not this view's or holds another surface (something transparent in front,
+// the edge of a mesh with MSAA): the caller then uses the cascades. With the shadow mask
+// the sun is not in the cascades of this pass, and the ray is taken at edges too.
+bool KromSunRayShadow(float2 pixelPos, float3 positionWS, uint lightIndex, out float visibility)
+{
+    visibility = 1.0f;
+    if (!KromSunTraced(lightIndex))
+        return false;
+    uint w, h;
+    farShadowTex.GetDimensions(w, h);
+    if (w != uint(screenSize.x) || h != uint(screenSize.y))
+        return false;
+    const float2 stored = farShadowTex.Load(int3(int2(pixelPos), 0)).rg;
+    visibility = stored.x;
+#ifdef KROM_SHADOW_MASK
+    return true;
+#else
+    const float viewDepth = -mul(viewMatrix, float4(positionWS, 1.0f)).z;
+    return abs(stored.y - viewDepth) < 0.02f + 0.02f * viewDepth;
+#endif
+}
+
 // Irradiance of the GI texture at this pixel. False where it does not apply:
 // switched off, the transparent pass (the white fallback is bound there, not
 // a half-resolution texture) or only sky around the pixel. The caller then

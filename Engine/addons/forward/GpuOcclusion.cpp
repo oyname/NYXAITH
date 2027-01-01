@@ -204,6 +204,12 @@ uint32_t GpuCullSlotMap::Acquire(uint64_t key, uint64_t frame, bool& isNew)
     return slot;
 }
 
+uint32_t GpuCullSlotMap::Find(uint64_t key) const noexcept
+{
+    const auto it = m_slots.find(key);
+    return it != m_slots.end() ? it->second : ~0u;
+}
+
 void GpuCullSlotMap::Evict(uint64_t frame)
 {
     if (frame <= kStaleFrames)
@@ -225,6 +231,18 @@ void GpuCullSlotMap::Clear()
     m_lastSeen.clear();
     m_keys.clear();
     m_free.clear();
+}
+
+bool GpuCullBoxInPlanes(const float center[3], const float extents[3], const float planes[6][4]) noexcept
+{
+    for (uint32_t p = 0u; p < 6u; ++p)
+    {
+        const float* n = planes[p];
+        const float reach = std::fabs(n[0]) * extents[0] + std::fabs(n[1]) * extents[1] + std::fabs(n[2]) * extents[2];
+        if (n[0] * center[0] + n[1] * center[1] + n[2] * center[2] + n[3] < -reach)
+            return false;
+    }
+    return true;
 }
 
 // ─── CPU reference of the box test ──────────────────────────────────────────
@@ -405,6 +423,8 @@ struct GpuOcclusion::View
     // ran with freeze on (after a reset there is nothing to keep).
     bool frozenValid = false;
     bool frozenThisFrame = false;     // phase 1 of this frame kept the visibility
+    std::vector<uint8_t> frozenSlots; // per slot: candidate at the freeze (or new since), visibility kept
+    float frozenPlanes[6][4]{};       // frustum of the freeze
     // Camera the meshlet stage culls against: this frame's, while frozen the one of
     // the last unfrozen frame (so flying around shows what the meshlets dropped).
     float meshletViewProj[16]{};
@@ -661,6 +681,12 @@ bool GpuOcclusion::RecordPhase1(IDevice& device, ICommandList& cmd, const FrameI
                  view.depthWidth != in.depthWidth || view.depthHeight != in.depthHeight ||
                  view.resetGeneration != generation ||
                  CameraJumped(view.cameraPosition, view.cameraForward, in.cameraPosition, in.cameraForward);
+    // A frozen set does not depend on the camera or the last frame: a jump, a turn
+    // or a skipped frame must not freeze anew at the place flown to.
+    const bool keepFrozen = m_settings->occlusionFreeze.load(std::memory_order_relaxed) && view.frozenValid &&
+                            view.hasPrev && view.frame != frame && view.resetGeneration == generation;
+    if (keepFrozen)
+        reset = false;
 
     // Candidates.
     view.cpuItems.assign(drawItems.size(), GpuCullItem{});
@@ -680,6 +706,15 @@ bool GpuOcclusion::RecordPhase1(IDevice& device, ICommandList& cmd, const FrameI
         for (uint32_t k = item.firstInstance; k < item.firstInstance + item.instanceCount; ++k)
         {
             const RenderQueue::InstanceBounds& b = queue.instanceBounds[k];
+            if (keepFrozen && b.hasBounds)
+            {
+                const float center[3] = { b.center.x, b.center.y, b.center.z };
+                const float extents[3] = { b.extents.x, b.extents.y, b.extents.z };
+                const uint32_t known = view.slots.Find(GpuCullKey(queue.instanceEntities[k], b.submeshIndex));
+                if ((known >= view.frozenSlots.size() || !view.frozenSlots[known]) &&
+                    !GpuCullBoxInPlanes(center, extents, view.frozenPlanes))
+                    continue;   // outside the frozen frustum: not drawn
+            }
             bool isNew = false;   // new slots are also missing from prevSlots below
             const uint32_t slot = view.slots.Acquire(GpuCullKey(queue.instanceEntities[k], b.submeshIndex), frame, isNew);
             GpuCullInstance inst{};
@@ -692,9 +727,12 @@ bool GpuOcclusion::RecordPhase1(IDevice& device, ICommandList& cmd, const FrameI
             view.cpuInstances.push_back(inst);
         }
     }
-    if (view.cpuInstances.empty())
+    // Frozen with nothing of the kept set in view: the items still need their empty
+    // draw arguments, or they would all be drawn directly.
+    if (view.cpuItems.empty() || (view.cpuInstances.empty() && !keepFrozen))
         return false;
-    view.slots.Evict(frame);
+    if (!keepFrozen)   // the kept set lives in the slots, also of objects out of view
+        view.slots.Evict(frame);
     const uint32_t slotCapacity = std::max(view.slots.Capacity(), 1u);
 
     const uint32_t instanceCount = static_cast<uint32_t>(view.cpuInstances.size());
@@ -727,17 +765,26 @@ bool GpuOcclusion::RecordPhase1(IDevice& device, ICommandList& cmd, const FrameI
         return false;
     }
     // A new visibility or state buffer has no history.
-    reset = reset || visibilityRemade || stateRemade;
+    // (Frozen, the state of the last frame is not read.)
+    reset = reset || visibilityRemade || (stateRemade && !keepFrozen);
 
     // The update writes visibility only for the slots of the previous candidate
     // list; any other slot holds an older value or none: such instances are
     // marked new and go to phase 2.
     if (!reset)
     {
-        view.inPrev.assign(slotCapacity, 0u);
-        for (uint32_t s : view.prevSlots)
-            if (s < view.inPrev.size())
-                view.inPrev[s] = 1u;
+        if (keepFrozen)
+        {
+            view.frozenSlots.resize(slotCapacity, 0u);
+            view.inPrev = view.frozenSlots;
+        }
+        else
+        {
+            view.inPrev.assign(slotCapacity, 0u);
+            for (uint32_t s : view.prevSlots)
+                if (s < view.inPrev.size())
+                    view.inPrev[s] = 1u;
+        }
         for (GpuCullInstance& inst : view.cpuInstances)
             if (!view.inPrev[inst.slot])
                 inst.itemFlags |= 2u;
@@ -746,6 +793,8 @@ bool GpuOcclusion::RecordPhase1(IDevice& device, ICommandList& cmd, const FrameI
     view.prevSlots.reserve(instanceCount);
     for (const GpuCullInstance& inst : view.cpuInstances)
         view.prevSlots.push_back(inst.slot);
+    if (view.cpuInstances.empty())
+        view.cpuInstances.emplace_back();   // a buffer to bind; instanceCount stays 0
 
     // Upload the frame's lists and constants.
     const auto upload = [&device](FrameRingBuffer& ring, const void* data, uint64_t size, uint32_t stride,
@@ -765,7 +814,7 @@ bool GpuOcclusion::RecordPhase1(IDevice& device, ICommandList& cmd, const FrameI
     };
     const BufferHandle prevInstances = view.hasPrev ? view.instancesBuffer : BufferHandle::Invalid();
     const uint32_t prevInstanceCount = view.hasPrev ? view.instanceCount : 0u;
-    view.instancesBuffer = upload(view.instances, view.cpuInstances.data(), instanceCount * sizeof(GpuCullInstance),
+    view.instancesBuffer = upload(view.instances, view.cpuInstances.data(), view.cpuInstances.size() * sizeof(GpuCullInstance),
                                   sizeof(GpuCullInstance), BufferType::Structured, ResourceUsage::ShaderResource,
                                   ResourceState::ShaderRead, "GpuCull_Instances");
     view.itemsBuffer = upload(view.items, view.cpuItems.data(), itemCount * sizeof(GpuCullItem), sizeof(GpuCullItem),
@@ -784,6 +833,19 @@ bool GpuOcclusion::RecordPhase1(IDevice& device, ICommandList& cmd, const FrameI
     const bool runUpdate = frozen.runUpdate;
     view.frozenValid = frozen.frozenValid;
     view.frozenThisFrame = freeze;
+    if (view.frozenValid)
+    {
+        // The set to keep: candidates whose visibility the update or phase 2 writes.
+        // The frame of the freeze leaves out its new ones, they join in the next.
+        if (!freeze)
+        {
+            view.frozenSlots.assign(slotCapacity, 0u);
+            MeshletFrustumPlanes(in.viewProj, view.frozenPlanes);
+        }
+        for (const uint32_t slot : view.prevSlots)
+            if (freeze || view.inPrev[slot])
+                view.frozenSlots[slot] = 1u;
+    }
 
     CullConstants c{};
     std::memcpy(c.viewProj, in.viewProj, sizeof(c.viewProj));
@@ -855,8 +917,11 @@ bool GpuOcclusion::RecordPhase1(IDevice& device, ICommandList& cmd, const FrameI
     }
     bindAll(m_gpu->pipelines[0]);
     cmd.Dispatch(Groups(itemCount), 1u, 1u);
-    bindAll(m_gpu->pipelines[2]);
-    cmd.Dispatch(Groups(instanceCount), 1u, 1u);
+    if (instanceCount > 0u)
+    {
+        bindAll(m_gpu->pipelines[2]);
+        cmd.Dispatch(Groups(instanceCount), 1u, 1u);
+    }
     for (uint32_t s = kSrvPrevState; s <= kSrvPrevPyramid; ++s)
         cmd.SetShaderResource(s, BufferHandle::Invalid(), ShaderStageMask::Compute);
     for (uint32_t u = kUavArgs; u <= kUavCounters; ++u)
@@ -946,9 +1011,11 @@ void GpuOcclusion::RecordPhase2(IDevice& device, ICommandList& cmd, uint64_t vie
         cmd.SetUnorderedAccess(kUavCounters, view.counters.handle, ShaderStageMask::Compute);
     };
     bindAll(m_gpu->pipelines[3]);
-    cmd.Dispatch(Groups(view.instanceCount), 1u, 1u);
+    if (view.instanceCount > 0u)
+        cmd.Dispatch(Groups(view.instanceCount), 1u, 1u);
     bindAll(m_gpu->pipelines[4]);
-    cmd.Dispatch(Groups(view.instanceCount), 1u, 1u);
+    if (view.instanceCount > 0u)
+        cmd.Dispatch(Groups(view.instanceCount), 1u, 1u);
     for (uint32_t s = kSrvPrevState; s <= kSrvPrevPyramid; ++s)
         cmd.SetShaderResource(s, BufferHandle::Invalid(), ShaderStageMask::Compute);
     for (uint32_t u = kUavArgs; u <= kUavCounters; ++u)

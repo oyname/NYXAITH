@@ -441,6 +441,8 @@ void ApplyChanges(ecs::World& world, EntityID entity, const JsonValue& before,
     copy.template operator()<RigidBodyComponent>({"rigidBody"});
     copy.template operator()<ColliderComponent>({"collider"});
     copy.template operator()<CharacterControllerComponent>({"characterController"});
+    copy.template operator()<MeshColliderComponent>({"meshCollider"});
+    copy.template operator()<VehicleComponent>({"vehicle"});
     copy.template operator()<AudioSourceComponent>({"audioSource"});
     copy.template operator()<AudioListenerComponent>({"audioListener"});
     copy.template operator()<ParticleEmitterComponent>({"particleEmitter"});

@@ -29,7 +29,9 @@ enum class ShadowFilter : uint8_t
 //        the Forward+ shaders (softness from lightSize, denoised; skinned meshes in their current
 //        pose: addons/scene_bvh/SkinnedBvhPass.hpp; alpha masks: addons/scene_bvh/AlphaMaterials.hpp). No atlas tile. Falls back
 //        to Map on backends without compute, without Forward+ and until the
-//        scene BVH is built. Directional lights always use Map.
+//        scene BVH is built.
+//        Directional: the far shadow pass of the surface cache traces every pixel
+//        (shaders/surface_cache_far_shadow.hlsl); cascades without it.
 enum class ShadowMethod : uint8_t
 {
     Map = 0,
@@ -71,7 +73,7 @@ struct ShadowSettings
     // Independent opt-out for directional, point and spot contact shadows.
     bool         contactShadows = true;
     uint8_t      contactPriority = 0u; // local lights: auto, low, medium, high
-    ShadowMethod method         = ShadowMethod::Map;   // point and spot lights only
+    ShadowMethod method         = ShadowMethod::Map;
 };
 
 // Scene defaults for a new sun: 4 cascades, an even split between uniform and
@@ -82,6 +84,7 @@ inline void ApplyDirectionalShadowDefaults(ShadowSettings& s) noexcept
     s.cascadeCount = 4u;
     s.cascadeLambda = 0.5f;
     s.maxDistance = 50.0f;
+    s.method = ShadowMethod::Ray;
 }
 
 namespace ShadowPresets {

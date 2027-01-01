@@ -297,6 +297,10 @@ public:
     bool Raycast(const math::Vec3& origin, const math::Vec3& direction, float maxDistance,
                  collision::RaycastHit& outHit, EntityID ignoreEntity) const override
     { return m_physics.Raycast(origin, direction, maxDistance, outHit, ignoreEntity); }
+    bool SetVehicleInput(EntityID entity, float throttle, float steer, float brake, float handbrake) override
+    { return m_physics.SetVehicleInput(entity, throttle, steer, brake, handbrake); }
+    [[nodiscard]] float GetVehicleSpeed(EntityID entity) const override
+    { return m_physics.VehicleSpeed(entity); }
 
 private:
     physics::PhysicsWorld& m_physics;
@@ -689,6 +693,7 @@ void GameSimulation::WithScriptServices(ecs::World& world, const platform::IInpu
     // Vor den Scripts initialisieren, damit AddForce & Co. im ersten Frame greifen.
     InitializePhysics(physicsWorld, m_projectSettings);
     physicsWorld.SetShapeSource(hooks.physicsShapes);
+    physicsWorld.SetMeshAssets(hooks.meshAssets);
     PhysicsScriptService physicsService(physicsWorld);
     services.physics = &physicsService;
 #endif

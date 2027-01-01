@@ -154,9 +154,9 @@ struct MaterialGraph
     {
         if (id == 0)
             return 0.f;
-        if (id == metallic || id == roughness || id == specular)
+        if (id == metallic || id == roughness || id == specular || id == occlusion)
             return 1.f;
-        if (id == normalStrength || id == occlusion)
+        if (id == normalStrength)
             return 4.f;
         return id == emissiveStrength ? kHardScalarMaximum : 0.f;
     }

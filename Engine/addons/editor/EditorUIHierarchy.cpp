@@ -29,6 +29,47 @@ std::filesystem::path PrefabPayloadPath(const EditorFrameContext& ctx, const cha
     return path;
 }
 
+// Selected rows look like a switched-on toolbar button: the same colour from edge to
+// edge, slightly deeper towards the right. The rest of a multi-selection is fainter,
+// so the object shown in the inspector stands out.
+void DrawSelectedRowBackground(float top, float height, bool primary)
+{
+    const ImGuiWindow* window = ImGui::GetCurrentWindow();
+    const float gap = ImGui::GetStyle().ItemSpacing.y * 0.5f;
+    const float inset = 3.f;
+    const ImVec2 min(window->InnerRect.Min.x + inset, std::floor(top - gap + 0.5f));
+    const ImVec2 max(window->InnerRect.Max.x - inset, std::floor(top + height + gap - 0.5f));
+    if (max.x <= min.x)
+        return;
+    const ImVec4 fill = theme::kToolbarButtonSelected;
+    ImVec4 left = fill;
+    ImVec4 right = ImLerp(fill, theme::kPanel, 0.18f);
+    if (!primary)
+    {
+        left.w = 0.30f;
+        right = fill;
+        right.w = 0.12f;
+    }
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    // The window clips at its padding; the row reaches past it to the panel edge.
+    drawList->PushClipRect(window->InnerRect.Min, window->InnerRect.Max, false);
+    const int firstVertex = drawList->VtxBuffer.Size;
+    drawList->AddRectFilled(min, max, IM_COL32_WHITE, 3.f);
+    const int endVertex = drawList->VtxBuffer.Size;
+    const ImVec2 size(max.x - min.x, max.y - min.y);
+    for (int i = firstVertex; i < endVertex; ++i)
+    {
+        ImDrawVert& vertex = drawList->VtxBuffer[i];
+        ImVec4 color = ImLerp(left, right, ImSaturate((vertex.pos.x - min.x) / size.x));
+        // Keeps the soft edge of the rounded rectangle.
+        color.w *= static_cast<float>((vertex.col >> IM_COL32_A_SHIFT) & 0xFF) / 255.f;
+        vertex.col = ImGui::GetColorU32(color);
+    }
+    if (!primary)
+        drawList->AddRectFilled(min, ImVec2(min.x + 3.f, max.y), ImGui::GetColorU32(fill), 1.5f);
+    drawList->PopClipRect();
+}
+
 } // namespace
 
 namespace detail {
@@ -672,12 +713,34 @@ void DrawEntityList(EditorFrameContext& ctx)
 
     // Indent per depth level, as a pushed tree node would add it.
     const float indentStep = ImGui::GetStyle().IndentSpacing;
-    auto drawRow = [&](const HierarchyRow& row) -> void {
+    const int totalRows = static_cast<int>(cache.rows.size());
+    // The visible descendants of the selected object get a guide line.
+    int selectedRow = -1;
+    int guideLastRow = -1;
+    if (ctx.world.IsAlive(ctx.state.selectedEntity))
+    {
+        for (int i = 0; i < totalRows && selectedRow < 0; ++i)
+            if (cache.rows[i].id == ctx.state.selectedEntity)
+                selectedRow = i;
+        if (selectedRow >= 0)
+            for (int i = selectedRow + 1; i < totalRows && cache.rows[i].depth > cache.rows[selectedRow].depth; ++i)
+                guideLastRow = i;
+    }
+    // Where the selection hides when a parent is folded: that parent gets a dot.
+    std::vector<EntityID> selectionParents;
+    if (selectedRow < 0 && ctx.world.IsAlive(ctx.state.selectedEntity))
+        AllHierarchyAncestors(ctx.world, ctx.state.selectedEntity, [&](EntityID ancestor) {
+            selectionParents.push_back(ancestor);
+            return true;
+        });
+    auto drawRow = [&](int rowIndex) -> void {
+        const HierarchyRow& row = cache.rows[static_cast<size_t>(rowIndex)];
         const EntityID id = row.id;
         if (!ctx.world.IsAlive(id))
             return;   // destroyed earlier in this frame; the rows are rebuilt next frame
         const bool visibleSelf = row.visibleSelf;
         const bool visibleDescendant = row.hasChildren;
+        const ImVec2 rowStart = ImGui::GetCursorScreenPos();
         if (row.depth > 0u)
             ImGui::Indent(indentStep * static_cast<float>(row.depth));
 
@@ -716,6 +779,30 @@ void DrawEntityList(EditorFrameContext& ctx)
         if (visibleDescendant)
             ImGui::SetNextItemOpen(row.open);
         const ImGuiID nodeId = foldoutNodeId(id, row.scope);
+        const bool primary = selected && ctx.state.selectedEntity == id;
+        if (selected)
+            DrawSelectedRowBackground(rowStart.y, ImGui::GetFontSize(), primary);
+        if (rowIndex > selectedRow && rowIndex <= guideLastRow)
+        {
+            const float gap = ImGui::GetStyle().ItemSpacing.y * 0.5f;
+            const float x = std::floor(rowStart.x + indentStep * static_cast<float>(cache.rows[static_cast<size_t>(selectedRow)].depth) +
+                                       ImGui::GetStyle().FramePadding.x + ImGui::GetFontSize() * 0.5f);
+            const float bottom = rowStart.y + (rowIndex == guideLastRow ? ImGui::GetFontSize() * 0.5f
+                                                                       : ImGui::GetFontSize() + gap);
+            ImVec4 guide = theme::kToolbarButtonSelected;
+            guide.w = 0.7f;
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(x, rowStart.y - gap), ImVec2(x + 2.f, bottom),
+                                                      ImGui::GetColorU32(guide));
+        }
+        ImVec4 ink = theme::kToolbarIconSelected;
+        if (dimmed)
+            ink.w = 0.6f;
+        // Only around the row itself: its context menu and tooltips keep their colours.
+        if (selected)
+            for (const ImGuiCol color : { ImGuiCol_Header, ImGuiCol_HeaderHovered, ImGuiCol_HeaderActive })
+                ImGui::PushStyleColor(color, ImVec4(0.f, 0.f, 0.f, 0.f));
+        if (primary)
+            ImGui::PushStyleColor(ImGuiCol_Text, ink);
         ImGui::PushOverrideID(row.scope);
         const bool open = ImGui::TreeNodeEx(
             reinterpret_cast<void*>(static_cast<uintptr_t>(GetStableEditorEntityId(ctx, id))),
@@ -723,6 +810,7 @@ void DrawEntityList(EditorFrameContext& ctx)
             "%s",
             label);
         ImGui::PopID();
+        ImGui::PopStyleColor((selected ? 3 : 0) + (primary ? 1 : 0));
         if (visibleDescendant && open != row.open)
         {
             saveFoldout(id, nodeId, open);
@@ -756,11 +844,21 @@ void DrawEntityList(EditorFrameContext& ctx)
 
         const float labelX = rowMin.x + iconSize + ImGui::GetStyle().FramePadding.x * 2.f;
         const float rowCenterY = (rowMin.y + rowMax.y) * 0.5f;
+        // Dark text on a bright row looks thin; a second pass half a pixel on gives it weight.
+        const bool darkInk = primary && theme::kToolbarIconSelected.x < theme::kText.x;
+        if (darkInk)
+            ImGui::GetWindowDrawList()->AddText(
+                ImVec2(rowMin.x + ImGui::GetFontSize() + ImGui::GetStyle().FramePadding.x * 2.f + 0.5f, rowMin.y),
+                ImGui::GetColorU32(ink), label, ImGui::FindRenderedTextEnd(label));
+        if (std::find(selectionParents.begin(), selectionParents.end(), id) != selectionParents.end())
+            ImGui::GetWindowDrawList()->AddCircleFilled(
+                ImVec2(rowMax.x - ImGui::GetFontSize() * 0.5f, rowCenterY), ImGui::GetFontSize() * 0.2f,
+                ImGui::GetColorU32(theme::kToolbarButtonSelected));
         if (carriedOver && ImGui::IsItemVisible())
         {
             ImGui::GetWindowDrawList()->AddCircleFilled(
                 ImVec2(labelX + prefixSpaces * spaceWidth * 0.5f, rowCenterY),
-                iconSize * 0.22f, ImGui::GetColorU32(theme::kWarning));
+                iconSize * 0.22f, ImGui::GetColorU32(primary ? ink : theme::kWarning));
             ImGui::SetItemTooltip(Translate("hierarchy.carried_persistent"), origin->sceneName.c_str());
         }
 
@@ -775,13 +873,15 @@ void DrawEntityList(EditorFrameContext& ctx)
                 size.x = iconSize * icon->aspect;
             const ImVec2 iconMin(textX + (iconSize - size.x) * 0.5f,
                                  rowCenterY - size.y * 0.5f);
+            // Darkened rather than filled, so the shape inside the icon stays readable.
+            const ImVec4 iconTint(0.13f, 0.13f, 0.13f, ink.w);
             ImGui::GetWindowDrawList()->AddImage(
                 reinterpret_cast<ImTextureID>(icon->imguiId),
                 iconMin,
                 ImVec2(iconMin.x + size.x, iconMin.y + size.y),
                 ImVec2(0.f, 0.f),
                 ImVec2(1.f, 1.f),
-                !dimmed ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 110));
+                darkInk ? ImGui::GetColorU32(iconTint) : !dimmed ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 110));
         }
 
         // Rechtsklick-Kontextmenü pro Entity
@@ -996,7 +1096,7 @@ void DrawEntityList(EditorFrameContext& ctx)
         clipper.IncludeItemByIndex(revealRow);
     while (clipper.Step())
         for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i)
-            drawRow(cache.rows[static_cast<size_t>(i)]);
+            drawRow(i);
     clipper.End();
     if (searching)
         ImGui::PopID();

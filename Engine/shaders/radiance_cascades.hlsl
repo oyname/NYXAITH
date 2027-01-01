@@ -2445,6 +2445,54 @@ float4 RcIrradiance(float3 P, float3 n, uint lod)
     return sum;
 }
 
+// The normal the light is looked up with. The depth only knows flat triangles, the
+// shading interpolates their normals: on a coarse curved mesh (a terrain) every triangle
+// became visible in the indirect light. So the mean over the surface around P, of what
+// faces nearly the same way and lies nearly in its plane: creases and other objects
+// do not count, and on a flat surface the result is the normal itself.
+static const float RC_SMOOTH_RADIUS = 0.8f;    // metres
+static const float RC_SMOOTH_PIXELS = 160.0f;  // at most
+static const uint  RC_SMOOTH_TAPS = 16u;
+int2 RcPixelOf(uint2 texel)   // the pixel RcSurface takes
+{
+    const int2 corner = int2(texel) * 2;
+    int2 pixel = corner;
+    float depth = 0.0f;
+    [unroll] for (uint i = 0u; i < 4u; ++i)
+    {
+        const int2 candidate = corner + int2(i & 1u, i >> 1u);
+        const float d = all(candidate < gDepthSize) ? RcDepth(candidate) : 0.0f;
+        if (d > depth) { depth = d; pixel = candidate; }
+    }
+    return pixel;
+}
+float3 RcSmoothNormal(int2 pixel, float3 P, float3 n)
+{
+    const float pixelSize = length(RcPositionFromDepth(pixel + int2(1, 0), RcDepth(pixel)) - P);
+    const float radius = min(RC_SMOOTH_RADIUS / max(pixelSize, 1e-6f), RC_SMOOTH_PIXELS);
+    if (radius < 2.0f)
+        return n;
+    const float reach = radius * pixelSize;
+    float3 sum = n;
+    [loop] for (uint i = 0u; i < RC_SMOOTH_TAPS; ++i)
+    {
+        const float r2 = ((float)i + 0.5f) / (float)RC_SMOOTH_TAPS;
+        const float angle = 2.39996323f * (float)i;
+        const int2 q = pixel + int2(round(float2(cos(angle), sin(angle)) * (sqrt(r2) * radius)));
+        if (any(q < 0) || any(q >= gDepthSize))
+            continue;
+        const float depth = RcDepth(q);
+        if (depth <= 0.0f)
+            continue;
+        const float3 Q = RcPositionFromDepth(q, depth);
+        const float3 m = RcNormal(q, Q);
+        const float facing = saturate((dot(m, n) - 0.85f) * 10.0f);
+        const float plane = saturate(2.0f - abs(dot(Q - P, n)) / (0.2f * reach));
+        sum += m * (facing * plane * (1.0f - r2));
+    }
+    return normalize(sum);
+}
+
 float4 main(float4 pos : SV_POSITION) : SV_Target
 {
     RcInitDepthSize();
@@ -2455,10 +2503,11 @@ float4 main(float4 pos : SV_POSITION) : SV_Target
     float4 a = float4(0.0f, 0.0f, 0.0f, 0.0f);
     if (rcSpacing > 0.0f && RcLod(P, lod, next))
     {
-        a = RcIrradiance(P, n, lod);
+        const float3 smoothN = RcSmoothNormal(RcPixelOf(uint2(pos.xy)), P, n);
+        a = RcIrradiance(P, smoothN, lod);
         [branch] if (next > 0.0f)
         {
-            const float4 b = RcIrradiance(P, n, lod + 1u);
+            const float4 b = RcIrradiance(P, smoothN, lod + 1u);
             if (b.a > 1e-6f)
                 a = a.a > 1e-6f ? lerp(a / a.a, b / b.a, next) : b;
         }

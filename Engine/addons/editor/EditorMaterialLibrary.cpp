@@ -2852,7 +2852,7 @@ bool DrawSurfaceScalars(EditorFrameContext& ctx, assets::MaterialAsset& asset, E
             ImGui::SetItemTooltip("%s", Translate("material.normal_opengl_tip"));
         }
         if (supports("occlusionStrength") &&
-            scalarField(TranslateLabel("material.occlusion", "Occlusion"), asset.occlusionStrength, 4.f)) dirty = true;
+            scalarField(TranslateLabel("material.occlusion", "Occlusion"), asset.occlusionStrength, 1.f)) dirty = true;
     }
 
     return dirty;

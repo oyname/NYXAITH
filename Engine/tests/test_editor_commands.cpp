@@ -3513,7 +3513,7 @@ static void TestAssetTileSelectionFrame(test::TestContext& ctx)
                 CHECK_EQ(ctx, browser.selectedPath, path);
                 const auto& vertices = content->DrawList->VtxBuffer;
                 CHECK(ctx, std::any_of(vertices.begin(), vertices.end(),
-                    [](const ImDrawVert& vertex) { return vertex.col == IM_COL32(160, 200, 245, 255); }));
+                    [](const ImDrawVert& vertex) { return vertex.col == ImGui::GetColorU32(theme::kAccentHover); }));
                 io.AddMouseButtonEvent(button, false);
                 frame();
             }
@@ -6157,6 +6157,80 @@ static void TestInspectorRevealsScriptAsset(test::TestContext& ctx)
     ImGui::SetCurrentContext(previous);
 }
 
+static void TestInspectorRemovesScript(test::TestContext& ctx)
+{
+    // The bin in a script's row, pressed with the mouse. The script has a file in the
+    // project but no built class: a click on the row's name would show that file.
+    const auto root = std::filesystem::temp_directory_path() /
+        ("nyx_remove_script_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(root / "Assets/Scripts");
+    { std::ofstream out(root / "Assets/Scripts/Spin.hpp"); out << "// KROM_SCRIPT(Spin)\n"; }
+    auto meta = CreateEditorCommandsRegistry();
+    RegisterComponent<script::ScriptList>(meta, "ScriptList");
+    World world(meta);
+    MaterialSystem materials;
+    assets::AssetRegistry assets;
+    EditorState state;
+    auto editor = CreateEditorContext(world, materials, assets, state);
+    editor.currentProjectRoot = PathToUtf8(root);
+    AssetBrowserState browser;
+    state.assetBrowser = &browser;
+    script::ScriptRegistry registry;
+    editor.scriptRegistry = &registry;
+    const EntityID entity = world.CreateEntity();
+    auto& list = world.Add<script::ScriptList>(entity);
+    list.AddNameOnly("Spin", "Spin");
+    state.selectedEntity = entity;
+
+    auto* previous = ImGui::GetCurrentContext();
+    auto* gui = ImGui::CreateContext();
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = {1280.f, 900.f};
+    io.DeltaTime = 1.f / 60.f;
+    unsigned char* pixels;
+    int width, height;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+    const auto frame = [&] {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos({500.f, 0.f});
+        ImGui::SetNextWindowSize({780.f, 300.f});
+        DrawAssetBrowser(editor, browser);
+        ImGui::SetNextWindowPos({0.f, 0.f});
+        ImGui::SetNextWindowSize({480.f, 850.f});
+        engine::renderer::addons::editor::detail::DrawInspector(editor);
+        ImGui::Render();
+    };
+    frame(); frame();
+    auto* inspector = ImGui::FindWindowByName("Inspector##editor");
+    const ImGuiID entityScope = inspector->GetID(static_cast<int>(GetStableEditorEntityId(editor, entity)));
+    const ImGuiID sectionScope = ImHashStr("ScriptSection", 0, entityScope);
+    const int index = 0;
+    const ImGuiID treeId = ImHashStr("Spin##si0", 0, ImHashData(&index, sizeof(index), sectionScope));
+    const ImGuiID binId = ImHashStr(ICON_LC_TRASH_2 "##remove_script", 0, treeId);   // the row is open
+    bool found = false;
+    for (float x = 470.f; x > 380.f && !found; x -= 4.f)
+        for (float y = 20.f; y < 800.f && !found; y += 6.f)
+        {
+            io.AddMousePosEvent(x, y);
+            frame(); frame();
+            found = gui->HoveredId == binId;
+        }
+    CHECK(ctx, found);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    frame(); frame();
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    frame(); frame();
+    const auto* left = std::as_const(world).Get<script::ScriptList>(entity);
+    CHECK(ctx, !left || left->IsEmpty());
+    CHECK(ctx, browser.highlightPath.empty() && browser.selectedPath.empty());
+    CHECK(ctx, UndoEditorHistory(editor));
+    CHECK(ctx, std::as_const(world).Get<script::ScriptList>(entity)->Count() == 1u);
+    ImGui::DestroyContext(gui);
+    ImGui::SetCurrentContext(previous);
+    std::filesystem::remove_all(root);
+}
+
 static void TestInspectorScriptFieldAcceptsScene(test::TestContext& ctx)
 {
     struct Menu final : script::ComponentScript { std::string scene; std::string effect; };
@@ -8280,6 +8354,7 @@ int RunEditorCommandTests()
     suite.Add("Inspector reveals script asset in browser", TestInspectorRevealsScriptAsset);
     suite.Add("Inspector entity reference reveals target and preserves dropdown assignment", TestInspectorRevealsEntityReference);
     suite.Add("Inspector script text field takes a dropped scene as its name", TestInspectorScriptFieldAcceptsScene);
+    suite.Add("Inspector removes a script", TestInspectorRemovesScript);
     suite.Add("Particle models are added once per file", TestAddParticleModelFiles);
     suite.Add("Camera deletion requires confirmation", TestInspectorCameraDeleteConfirmation);
     suite.Add("Delete shortcut removes the whole selection in one undo step", TestDeleteSelectionShortcut);

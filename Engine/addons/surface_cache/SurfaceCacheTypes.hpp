@@ -130,6 +130,9 @@ inline constexpr uint32_t kSurfaceCacheShadeFlagEnabled = 1u << 0u;
 // The opaque pass reads the far shadow (engine::renderer::bindings::surface_cache::kFarShadowTexture) for the light in
 // bits kSurfaceCacheShadeFarLightShift.. (8 bits). Independent of Enabled.
 inline constexpr uint32_t kSurfaceCacheShadeFlagFarShadow = 1u << 1u;
+// That light uses ShadowMethod::Ray: its shadow comes from rays at every distance, the
+// cascades only serve surfaces the rays do not cover (transparent ones).
+inline constexpr uint32_t kSurfaceCacheShadeFlagSunRays = 1u << 2u;
 inline constexpr uint32_t kSurfaceCacheShadeFarLightShift = 8u;
 inline constexpr FrameParameterBlockDesc kSurfaceCacheFrameParameterBlock{ "krom-surface-cache", 8u, 1u };
 

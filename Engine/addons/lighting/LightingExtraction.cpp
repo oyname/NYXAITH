@@ -77,6 +77,7 @@ ExtractedLight ExtractLight(EntityID id, const WorldTransformComponent& wt, cons
     light.contactShadows = light.castShadows && lc.shadowSettings.contactShadows;
     light.contactPriority = lc.shadowSettings.contactPriority;
     light.shadowMaxDistance = light.castShadows ? lc.shadowSettings.maxDistance : 0.f;
+    light.shadowRays = light.castShadows && lc.shadowSettings.method == ShadowMethod::Ray;
     light.shadowStrength = light.castShadows ? lc.shadowSettings.strength : 0.f;
     return light;
 }

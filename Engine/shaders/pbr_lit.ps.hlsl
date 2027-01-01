@@ -613,8 +613,11 @@ float4 KROM_PBR_ENTRY(PSInput IN, uint kromPrimitiveId : SV_PrimitiveID) : SV_Ta
     metallic  = saturate(ormSample.b * metallicFactor);
 #elif defined(KROM_CHANNEL_MAP)
     float4 maskSample = orm.Sample(sLinear, ormUV);
-    ao        = (occlusionChannel >= 0) ? saturate(SampleChannel(maskSample, occlusionChannel) * occlusionStrength + occlusionBias)
-                                        : saturate(occlusionStrength);
+    // occlusionStrength fades from no occlusion (0) to the texture's (1), as with KROM_ORM_MAP.
+    // Without an occlusion channel there is nothing to fade to, whatever the strength.
+    ao        = (occlusionChannel >= 0) ? lerp(1.0f, saturate(SampleChannel(maskSample, occlusionChannel) + occlusionBias),
+                                               saturate(occlusionStrength))
+                                        : 1.0f;
     roughness = (roughnessChannel >= 0) ? saturate(SampleChannel(maskSample, roughnessChannel) * roughnessFactor + roughnessBias)
                                         : saturate(roughnessFactor);
     metallic  = (metallicChannel  >= 0) ? saturate(SampleChannel(maskSample, metallicChannel)  * metallicFactor  + metallicBias)
@@ -1023,8 +1026,15 @@ LocalProbeIBL localProbes;
         // Over the last part of the shadow distance the cascades hand over to the
         // far shadow (or to no shadow without one) instead of ending in a hard line.
         if (type < 0.5f)
-            shadowVisibility = KromFadeSunShadow(shadowVisibility,
-                i + 1u == farShadowLightPlusOne ? farShadowVisibility : 1.0f, sunShadowFade);
+        {
+            float rayVisibility;
+            if (!(debugFlags & DBG_DISABLE_SHADOWS) &&
+                KromSunRayShadow(IN.positionCS.xy, IN.positionWS, i, rayVisibility))
+                shadowVisibility = rayVisibility;
+            else
+                shadowVisibility = KromFadeSunShadow(shadowVisibility,
+                    i + 1u == farShadowLightPlusOne ? farShadowVisibility : 1.0f, sunShadowFade);
+        }
         // Only this light receives its own contact visibility.
         if (!(debugFlags & DBG_DISABLE_SHADOWS))
             shadowVisibility *= KromContactVisibility(contacts, i);

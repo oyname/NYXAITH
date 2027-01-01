@@ -11167,6 +11167,49 @@ static void TestLitNormalMapsOnWarp(test::TestContext& ctx)
 #endif
 }
 
+// occlusionStrength 0 is no occlusion, also with separate channels: multiplying the
+// texture by it made all indirect light black. The two ways to read an ORM texture agree.
+static void TestChannelMapOcclusion(test::TestContext& ctx)
+{
+    const bool haveDxc = !FindShaderTool(ShaderTool::Dxc).path.empty();
+    for (const char* file : {"pbr_lit.ps.hlsl", "pbr_forward_plus.ps.hlsl"})
+    {
+        assets::ShaderAsset ps{};
+        ps.debugName = file;
+        ps.stage = assets::ShaderStage::Fragment;
+        ps.sourceLanguage = assets::ShaderSourceLanguage::HLSL;
+        ps.resolvedPath = PathToUtf8(PathFromUtf8(KROM_SOURCE_DIR) / "shaders" / file);
+        std::ifstream input(PathFromUtf8(ps.resolvedPath), std::ios::binary);
+        const std::string source{std::istreambuf_iterator<char>(input), {}};
+        size_t uses = 0u, blends = 0u;
+        for (size_t at = source.find("occlusionStrength"); at != std::string::npos; at = source.find("occlusionStrength", at + 1u))
+        {
+            const size_t line = source.rfind('\n', at) + 1u;
+            if (source.substr(line, at - line).find("float  ") != std::string::npos ||
+                source.substr(line, at - line).find("//") != std::string::npos)
+                continue;   // declaration or comment
+            ++uses;
+            blends += at >= 9u && source.compare(at - 9u, 9u, "saturate(") == 0 && source.rfind("lerp(1.0f,", at) > at - 220u;
+        }
+        CHECK(ctx, uses == 2u && blends == uses);
+        for (const auto target : test::kShaderTargets)
+        {
+            if (target == assets::ShaderTargetProfile::Vulkan_SPIRV && !haveDxc)
+                continue;
+            for (const auto extra : {ShaderVariantFlag::ChannelMap, ShaderVariantFlag::ORMMap,
+                                     ShaderVariantFlag::ChannelMap | ShaderVariantFlag::MaterialGraph | ShaderVariantFlag::IBLMap})
+            {
+                assets::CompiledShaderArtifact artifact{};
+                std::string error;
+                const bool ok = ShaderCompiler::CompileVariant(ps, target, extra, artifact, &error);
+                if (!ok)
+                    std::fprintf(stderr, "Channel map %s (%s): %s\n", file, ShaderCompiler::ToString(target), error.c_str());
+                CHECK(ctx, ok);
+            }
+        }
+    }
+}
+
 static void TestShadowlessShadersCompile(test::TestContext& ctx)
 {
     const bool haveDxc = !FindShaderTool(ShaderTool::Dxc).path.empty();
@@ -11943,6 +11986,7 @@ int RunRendererTests()
     suite.Add("BC5 and BC7 mip array sampling and readback on WARP",TestBCMipReadbackOnWarp);
     suite.Add("Lit normal maps: BC5 and derived frame on WARP", TestLitNormalMapsOnWarp);
     suite.Add("PBR shaders compile without shadows", TestShadowlessShadersCompile);
+    suite.Add("PBR occlusion strength fades from none to the texture", TestChannelMapOcclusion);
     suite.Add("Mirrored draws flip the front face", TestMirroredDrawsFlipFrontFace);
     suite.Add("Shadow receiver math and world bias on WARP", TestShadowReceiverMathOnWarp);
     suite.Add("GGX, BC5 and mirrored tangent frames on WARP", TestSurfaceMathOnWarp);

@@ -189,6 +189,10 @@ void ApplyRecordComponents(ecs::World& world,
         world.Add<ColliderComponent>(entity, *record.collider);
     if (record.characterController)
         world.Add<CharacterControllerComponent>(entity, *record.characterController);
+    if (record.meshCollider)
+        world.Add<MeshColliderComponent>(entity, *record.meshCollider);
+    if (record.vehicle)
+        world.Add<VehicleComponent>(entity, *record.vehicle);
     if (record.audioSource)
         world.Add<AudioSourceComponent>(entity, *record.audioSource);
     if (record.audioListener)
@@ -550,6 +554,18 @@ void WriteRecord(serialization::JsonWriter& w, const PrefabEntityRecord& record)
         physics::WriteCharacterControllerFields(w, *record.characterController);
         w.EndObject();
     }
+    if (record.meshCollider)
+    {
+        w.BeginObject("meshCollider");
+        physics::WriteMeshColliderFields(w, *record.meshCollider);
+        w.EndObject();
+    }
+    if (record.vehicle)
+    {
+        w.BeginObject("vehicle");
+        physics::WriteVehicleFields(w, *record.vehicle);
+        w.EndObject();
+    }
     if (record.audioSource)
     {
         w.BeginObject("audioSource");
@@ -749,6 +765,10 @@ void WriteRecord(serialization::JsonWriter& w, const PrefabEntityRecord& record)
         serialization::AppendLegacyCapsuleCollider(*v, record.collider ? *record.collider : record.collider.emplace());
     if (const auto* v = value.Get("characterController"); v && v->IsObject())
         physics::ReadCharacterControllerFields(*v, record.characterController.emplace());
+    if (const auto* v = value.Get("meshCollider"); v && v->IsObject())
+        physics::ReadMeshColliderFields(*v, record.meshCollider.emplace());
+    if (const auto* v = value.Get("vehicle"); v && v->IsObject())
+        physics::ReadVehicleFields(*v, record.vehicle.emplace());
     if (const auto* v = value.Get("audioSource"); v && v->IsObject())
         audio::ReadAudioSourceFields(*v, record.audioSource.emplace());
     if (const auto* v = value.Get("audioListener"); v && v->IsObject())
@@ -1198,6 +1218,10 @@ PrefabAsset BuildPrefabFromWorldEntity(
             record.collider = *collider;
         if (const auto* character = std::as_const(world).Get<CharacterControllerComponent>(entity))
             record.characterController = *character;
+        if (const auto* meshCollider = std::as_const(world).Get<MeshColliderComponent>(entity))
+            record.meshCollider = *meshCollider;
+        if (const auto* vehicle = std::as_const(world).Get<VehicleComponent>(entity))
+            record.vehicle = *vehicle;
         if (const auto* source = std::as_const(world).Get<AudioSourceComponent>(entity))
             record.audioSource = *source;
         if (const auto* listener = std::as_const(world).Get<AudioListenerComponent>(entity))

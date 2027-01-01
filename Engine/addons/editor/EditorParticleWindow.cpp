@@ -974,7 +974,7 @@ void DrawList(EditorFrameContext& ctx, Document& doc)
             {
                 const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
                 const float y = isRoot ? max.y : min.y;
-                ImGui::GetWindowDrawList()->AddLine(ImVec2(min.x, y), ImVec2(max.x, y), IM_COL32(90, 175, 255, 255), 2.f);
+                ImGui::GetWindowDrawList()->AddLine(ImVec2(min.x, y), ImVec2(max.x, y), ImGui::GetColorU32(theme::kAccentHover), 2.f);
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("KROM_PARTICLE_OBJECT", ImGuiDragDropFlags_AcceptNoDrawDefaultRect))
                 {
                     moveId = static_cast<const char*>(payload->Data);

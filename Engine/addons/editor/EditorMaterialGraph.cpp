@@ -62,7 +62,7 @@ constexpr MaterialInput kMaterialInputs[] = {
     {&MaterialGraph::roughness, "material.roughness", {}, nullptr, &MaterialAsset::roughnessFactor},
     {&MaterialGraph::specular, "material.specular", {}, nullptr, &MaterialAsset::specularFactor},
     {&MaterialGraph::normalStrength, "material.normal_strength", MaterialNodeType::Value, nullptr, &MaterialAsset::normalScale, 4.f},
-    {&MaterialGraph::occlusion, "material.occlusion", MaterialNodeType::Value, nullptr, &MaterialAsset::occlusionStrength, 4.f},
+    {&MaterialGraph::occlusion, "material.occlusion", MaterialNodeType::Value, nullptr, &MaterialAsset::occlusionStrength, 1.f},
 };
 
 constexpr struct ShaderInput

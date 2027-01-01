@@ -1368,6 +1368,8 @@ static EntityID DuplicateEntitySelfRaw(EditorFrameContext& ctx, EntityID source)
     copyIf(std::type_identity<RigidBodyComponent>{});
     copyIf(std::type_identity<ColliderComponent>{});
     copyIf(std::type_identity<CharacterControllerComponent>{});
+    copyIf(std::type_identity<MeshColliderComponent>{});
+    copyIf(std::type_identity<VehicleComponent>{});
     copyIf(std::type_identity<AudioSourceComponent>{});
     copyIf(std::type_identity<AudioListenerComponent>{});
     copyIf(std::type_identity<ParticleEmitterComponent>{});

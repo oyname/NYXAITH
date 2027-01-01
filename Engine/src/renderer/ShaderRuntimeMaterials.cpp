@@ -447,6 +447,10 @@ PipelineDesc ShaderRuntime::BuildPipelineDescForPass(const IShaderMaterialSource
             PassLocks fallback{};
             fallback.depthTestLocked  = true; fallback.depthTestValue  = true;
             fallback.depthWriteLocked = true; fallback.depthWriteValue = true;
+            // Both faces, like the registry's lock (RenderPassRegistry.cpp): a surface
+            // without a back (terrain cut off at its edge, a single wall plane)
+            // otherwise lets the sun through where only its back faces the light.
+            fallback.cullModeLocked   = true; fallback.cullModeValue   = CullMode::None;
             stateBuilder.ApplyPassLocks(fallback);
         }
     }

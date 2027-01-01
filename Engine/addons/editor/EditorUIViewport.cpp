@@ -342,6 +342,37 @@ static void DrawEntityColliders(EditorFrameContext& ctx, EntityID entity, bool i
                         { 0.f, 1.f, 0.f }, { 1.f, 0.f, 0.f }, { 0.f, 0.f, 1.f },
                         radius, halfCylinder, characterColor);
     }
+
+    // Car: the wheels as the physics will see them.
+    if (const auto* car = std::as_const(ctx.world).Get<VehicleComponent>(entity); car && car->enabled)
+    {
+        const math::Vec3 right = wtc->rotation.Rotate({1.f, 0.f, 0.f}), up = wtc->rotation.Rotate({0.f, 1.f, 0.f}),
+                         back = wtc->rotation.Rotate({0.f, 0.f, 1.f});
+        const auto wheelOf = [&](auto&& self, EntityID parent, const std::string& name, uint32_t depth) -> EntityID {
+            const auto* children = std::as_const(ctx.world).Get<ChildrenComponent>(parent);
+            if (!children || name.empty() || depth > 64u)
+                return NULL_ENTITY;
+            for (const EntityID child : children->children)
+            {
+                if (const auto* n = std::as_const(ctx.world).Get<NameComponent>(child); n && n->name == name)
+                    return child;
+                if (const EntityID found = self(self, child, name, depth + 1u); found.IsValid())
+                    return found;
+            }
+            return NULL_ENTITY;
+        };
+        const std::string* names[4] = { &car->wheelFrontLeft, &car->wheelFrontRight, &car->wheelRearLeft, &car->wheelRearRight };
+        for (int i = 0; i < 4; ++i)
+        {
+            math::Vec3 center = wtc->position + right * (((i & 1) ? 0.5f : -0.5f) * car->trackWidth) +
+                                up * car->wheelHeight + back * ((i < 2 ? -0.5f : 0.5f) * car->wheelBase);
+            if (const EntityID wheel = wheelOf(wheelOf, entity, *names[i], 0u); wheel.IsValid())
+                if (const auto* wheelWorld = std::as_const(ctx.world).Get<WorldTransformComponent>(wheel))
+                    center = wheelWorld->position;
+            for (const float side : { -0.5f, 0.5f })
+                dd.Circle(center + right * (side * car->wheelWidth), right, car->wheelRadius, 24, color);
+        }
+    }
 }
 
 static void DrawColliderSubtree(EditorFrameContext& ctx, EntityID entity, EntityID selected,

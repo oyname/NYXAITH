@@ -10,7 +10,8 @@
 // resolution: in half resolution the 2 x 2 blocks took the nearest depth, and
 // a door a few pixels wide seen from 50 m showed the lit wall around it
 // instead of the room behind it.
-// Rays only where the cascades fade out (the last kKromShadowFadeBand of the
+// A sun with ShadowMethod::Ray has shadow distance 0 here: rays for every pixel.
+// Otherwise rays only where the cascades fade out (the last kKromShadowFadeBand of the
 // shadow distance, and a margin before it) or beyond them; everything nearer
 // costs a depth load.
 //
@@ -104,21 +105,24 @@ float2 main(float4 pos : SV_POSITION) : SV_Target
     // cascades hold nothing and the light has no entry at all).
     const float shadowDistance = scFarShadowDistance;
     const float strength = saturate(scFarShadowStrength);
-    if (strength <= 0.0f || shadowDistance <= 0.0f)
+    if (strength <= 0.0f)
         return float2(1.0f, viewDepth);
-    if (KromShadowFadePosition(viewDepth, shadowDistance) <= -kKromShadowFadeMargin)
+    if (shadowDistance > 0.0f && KromShadowFadePosition(viewDepth, shadowDistance) <= -kKromShadowFadeMargin)
         return float2(1.0f, viewDepth);
 
     const float3 L = normalize(-lights[lightIndex].positionWS.xyz);
     const float3 n = ScFarNormal(pixel, P);
-    // Facing away from the sun: unlit anyway (as in the shadow maps).
-    bool occluded = dot(n, L) <= 0.0f;
-    if (!occluded)
-    {
-        // The depth of a distant pixel is coarse: the offset grows with it.
-        const float offset = 0.02f + 0.002f * viewDepth;
-        TraceStats stats = TraceStatsZero();
-        occluded = TraceShadow(P + n * offset, L, 0.0f, 1e30f, scTlasNodeCount, stats);
-    }
+    // No test of n against the sun: n is the normal of the flat triangle, and the
+    // material fades the sun out by the smooth one. Cut off per triangle, the edge
+    // of a shadow on a hill followed the triangles in a sawtooth. A surface facing
+    // away is hit by its own ray; just past the edge the offset clears the curve.
+    // The depth of a distant pixel is coarse: the offset grows with it.
+    const float offset = 0.02f + 0.002f * viewDepth;
+    TraceStats stats = TraceStatsZero();
+    float distanceToHit;
+    // Both faces, as the shadow maps draw them: an open mesh (terrain cut off at its
+    // edge) has no face where the ray leaves it.
+    const bool occluded = TraceShadowBothFaces(P + n * offset, L, 0.0f, 1e30f, scTlasNodeCount,
+                                               false, distanceToHit, stats);
     return float2(occluded ? 1.0f - strength : 1.0f, viewDepth);
 }

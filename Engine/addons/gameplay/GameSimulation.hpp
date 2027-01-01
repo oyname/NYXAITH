@@ -41,6 +41,7 @@ namespace engine::platform { class IInput; }
 namespace engine { class TransformSystem; class BoundsSystem; }
 namespace engine::addons::animation { class AnimationSystem; }
 namespace engine::physics { class IPhysicsShapeSource; }
+namespace engine::assets { class AssetRegistry; }
 namespace engine::script { class IPhysicsService; }
 
 namespace engine::gameplay {
@@ -85,6 +86,8 @@ struct GameSimulationHooks
     script::ISprite2DService* sprites2d = nullptr;
     // Bodies and shapes of another addon for the physics (2D rigidbodies); null = none.
     const physics::IPhysicsShapeSource* physicsShapes = nullptr;
+    // Triangles for mesh colliders (terrain); null = no mesh collision.
+    const assets::AssetRegistry* meshAssets = nullptr;
 };
 
 class GameSimulation

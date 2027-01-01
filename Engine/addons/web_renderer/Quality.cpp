@@ -1229,7 +1229,8 @@ struct Quality final : QualityPipeline, Bindings
                 auto albedo = texture(basePath,o.mixA.w==0 && o.mixB.w==0);
                 std::array<wgpu::TextureView,6> maps={albedo,texture(normalPath),
                     texture(m ? m->metallicRoughnessTexture.path : ""),
-                    texture(m ? m->occlusionTexture.path : ""),
+                    // Occlusion is the red channel, also of an ORM texture (as on desktop).
+                    texture(!m ? "" : m->occlusionTexture.path.empty() ? m->metallicRoughnessTexture.path : m->occlusionTexture.path),
                     texture(m ? m->emissiveTexture.path : "",true),texture(detailPath)};
                 const bool mixed=o.mixA.w!=0 || o.mixB.w!=0;
                 const auto mean=textureMeans.at((mixed?"data:":"color:")+basePath);
