@@ -4,6 +4,7 @@
 #include <bit>
 #include "addons/physics/PhysicsComponents.hpp"
 #include "addons/physics/PhysicsShapeSource.hpp"
+#include "assets/AssetRegistry.hpp"
 #include "core/Debug.hpp"
 #include "core/FixedTimestep.hpp"
 #include "ecs/Components.hpp"
@@ -28,11 +29,15 @@
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/CylinderShape.h>
+#include <Jolt/Physics/Collision/Shape/MeshShape.h>
+#include <Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <Jolt/Physics/PhysicsSettings.h>
 #include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Vehicle/VehicleConstraint.h>
+#include <Jolt/Physics/Vehicle/WheeledVehicleController.h>
 
 #include <algorithm>
 #include <cmath>
@@ -324,7 +329,7 @@ Pose ComputePoseInOwner(const ecs::World& world, EntityID collider, EntityID own
 
 // ─── Beschreibung eines Koerpers, wie er aus dem ECS gelesen wird ────────────
 
-enum class ColliderKind : uint8_t { Box, Sphere, Capsule, Cylinder, ConvexHull };
+enum class ColliderKind : uint8_t { Box, Sphere, Capsule, Cylinder, ConvexHull, Mesh };
 
 struct ColliderDesc
 {
@@ -335,6 +340,13 @@ struct ColliderDesc
     float        radius     = 0.5f;               // Kugel/Kapsel
     float        halfHeight = 0.f;                // Kapsel: halbe Zylinderhoehe; Zylinder: halbe Hoehe
     std::vector<math::Vec3> points;               // ConvexHull, im Koerperraum
+    // Mesh: read in the Sync that collected it, never later. Handle and revision
+    // tell whether the triangles changed; halfExtents holds the scale.
+    const assets::MeshAsset* mesh = nullptr;
+    uint32_t     meshHandle   = 0u;
+    uint64_t     meshRevision = 0u;
+    float        friction     = 0.5f;             // Mesh without a rigid body
+    float        restitution  = 0.f;
 };
 
 bool SameCollider(const ColliderDesc& a, const ColliderDesc& b) noexcept
@@ -345,6 +357,8 @@ bool SameCollider(const ColliderDesc& a, const ColliderDesc& b) noexcept
            a.rotation.z == b.rotation.z && a.rotation.w == b.rotation.w &&
            a.halfExtents.x == b.halfExtents.x && a.halfExtents.y == b.halfExtents.y &&
            a.halfExtents.z == b.halfExtents.z && a.radius == b.radius && a.halfHeight == b.halfHeight &&
+           a.mesh == b.mesh && a.meshHandle == b.meshHandle && a.meshRevision == b.meshRevision &&
+           a.friction == b.friction && a.restitution == b.restitution &&
            a.points.size() == b.points.size() &&
            std::equal(a.points.begin(), a.points.end(), b.points.begin(), [](const math::Vec3& p, const math::Vec3& q) {
                return p.x == q.x && p.y == q.y && p.z == q.z;
@@ -368,6 +382,7 @@ struct BodyDesc
     uint32_t                  collisionGroup = 0;
     RigidBodyComponent        rigidBody{};       // nur gueltig mit hasRigidBody
     bool                      planar = false;    // Plane2D: nur X/Y und Drehung um Z (IPhysicsShapeSource)
+    float                     massOffsetY = 0.f; // centre of mass of a vehicle
     Pose                      pose{};            // Weltpose des Owners
     std::vector<ColliderDesc> colliders;
     std::vector<EntityID>     colliderEntities;
@@ -404,6 +419,7 @@ uint64_t ComputeShapeKey(const BodyDesc& desc)
         mixBytes(&locks, 1);
         const uint8_t planar = desc.planar ? 1u : 0u;
         mixBytes(&planar, 1);
+        mixFloat(desc.massOffsetY);
     }
     for (const ColliderDesc& c : desc.colliders)
     {
@@ -414,10 +430,39 @@ uint64_t ComputeShapeKey(const BodyDesc& desc)
         mixVec3(c.halfExtents);
         mixFloat(c.radius);
         mixFloat(c.halfHeight);
+        mixBytes(&c.meshHandle, sizeof(c.meshHandle));
+        mixBytes(&c.meshRevision, sizeof(c.meshRevision));
+        mixFloat(c.friction);
+        mixFloat(c.restitution);
         for (const math::Vec3& point : c.points)
             mixVec3(point);
     }
     return hash;
+}
+
+// All triangles of a mesh in one shape. Empty result: no usable triangle.
+JPH::ShapeSettings::ShapeResult CreateMeshShape(const assets::MeshAsset& mesh, const math::Vec3& scale)
+{
+    JPH::VertexList vertices;
+    JPH::IndexedTriangleList triangles;
+    // Mirrored by a negative scale: the outside of a triangle stays outside.
+    const bool mirrored = scale.x * scale.y * scale.z < 0.f;
+    for (const assets::SubMeshData& sub : mesh.submeshes)
+    {
+        const auto base = static_cast<uint32_t>(vertices.size());
+        const auto count = static_cast<uint32_t>(sub.positions.size() / 3u);
+        for (uint32_t i = 0u; i < count; ++i)
+            vertices.push_back(JPH::Float3(sub.positions[i * 3u] * scale.x, sub.positions[i * 3u + 1u] * scale.y,
+                                           sub.positions[i * 3u + 2u] * scale.z));
+        for (size_t i = 0u; i + 2u < sub.indices.size(); i += 3u)
+        {
+            const uint32_t a = sub.indices[i], b = sub.indices[i + (mirrored ? 2u : 1u)],
+                           c = sub.indices[i + (mirrored ? 1u : 2u)];
+            if (a < count && b < count && c < count)
+                triangles.push_back(JPH::IndexedTriangle(base + a, base + b, base + c));
+        }
+    }
+    return JPH::MeshShapeSettings(std::move(vertices), std::move(triangles)).Create();
 }
 
 JPH::RefConst<JPH::Shape> CreateColliderShape(const ColliderDesc& c)
@@ -439,6 +484,11 @@ JPH::RefConst<JPH::Shape> CreateColliderShape(const ColliderDesc& c)
             result = (c.halfHeight > 1e-4f)
                 ? JPH::CapsuleShapeSettings(c.halfHeight, c.radius).Create()
                 : JPH::SphereShapeSettings(c.radius).Create();
+            break;
+        case ColliderKind::Mesh:
+            if (!c.mesh)
+                return nullptr;
+            result = CreateMeshShape(*c.mesh, c.halfExtents);
             break;
         case ColliderKind::Cylinder:
         {
@@ -637,6 +687,8 @@ struct PhysicsWorld::Impl
     std::vector<EntityID> poseChain;      // Zwischenspeicher fuer ComputePoseInOwner
     std::unordered_set<uint32_t>             warnedNested;
     const IPhysicsShapeSource*               shapeSource = nullptr;   // bodies/shapes of other addons
+    const assets::AssetRegistry*             meshAssets = nullptr;    // MeshColliderComponent
+    std::unordered_set<uint32_t>             warnedMesh;
 
     // Kollisions-Events: Sub-Shape-Kontakte pro Koerperpaar; Enter, wenn das
     // Paar die erste Beruehrung bekommt, Exit, wenn die letzte endet.
@@ -954,6 +1006,264 @@ struct PhysicsWorld::Impl
         }
     }
 
+    // ── Vehicle ─────────────────────────────────────────────────────────────
+    struct WheelPose
+    {
+        math::Vec3 position{ 0.f, 0.f, 0.f };               // in the space of the car
+        math::Quat rotation = math::Quat::Identity();
+    };
+    struct VehicleWheel
+    {
+        EntityID   entity = NULL_ENTITY;                     // the visible wheel, if any
+        WheelPose  rest;                                     // as placed in the scene
+        WheelPose  previous, current;                        // around the last fixed step
+    };
+    struct VehicleRecord
+    {
+        JPH::Ref<JPH::VehicleConstraint> constraint;
+        JPH::BodyID                      body;
+        VehicleComponent                 settings{};
+        std::array<VehicleWheel, 4>      wheels{};           // front left, front right, rear left, rear right
+        float                            steer = 0.f;        // follows the input smoothly
+    };
+    struct VehicleInput
+    {
+        float throttle = 0.f, steer = 0.f, brake = 0.f, handbrake = 0.f;
+    };
+    std::unordered_map<uint32_t, VehicleRecord> vehicles;      // Entity → car
+    std::unordered_map<uint32_t, VehicleInput>  vehicleInput;  // also before it exists
+
+    // The constraint points at the body, so it goes first.
+    void DestroyVehicle(VehicleRecord& record)
+    {
+        if (!record.constraint)
+            return;
+        system->RemoveStepListener(record.constraint);
+        system->RemoveConstraint(record.constraint);
+        record.constraint = nullptr;
+    }
+
+    static EntityID FindDescendant(const ecs::World& world, EntityID parent, const std::string& name, uint32_t depth = 0u)
+    {
+        const auto* children = world.Get<ChildrenComponent>(parent);
+        if (!children || name.empty() || depth > 64u)
+            return NULL_ENTITY;
+        for (const EntityID child : children->children)
+        {
+            if (const auto* n = world.Get<NameComponent>(child); n && n->name == name)
+                return child;
+            if (const EntityID found = FindDescendant(world, child, name, depth + 1u); found.IsValid())
+                return found;
+        }
+        return NULL_ENTITY;
+    }
+
+    static WheelPose ReadWheelPose(const JPH::VehicleConstraint& constraint, uint32_t index)
+    {
+        // The wheel's own right and up are the car's X and Y.
+        const JPH::Mat44 local = constraint.GetWheelLocalTransform(index, JPH::Vec3::sAxisX(), JPH::Vec3::sAxisY());
+        return { FromJolt(local.GetTranslation()), FromJolt(local.GetQuaternion()).Normalized() };
+    }
+
+    // Keeps the wheels of `previous` at their rest pose: while the car drives, its
+    // visible wheels no longer stand where the scene put them.
+    bool CreateVehicle(const ecs::World& world, EntityID owner, const VehicleComponent& settings, const BodyRecord& body,
+                       const VehicleRecord* previous, VehicleRecord& out)
+    {
+        out = VehicleRecord{};
+        out.body = body.id;
+        out.settings = settings;
+
+        const float radius = std::max(settings.wheelRadius, 0.05f);
+        const float travel = std::max(settings.suspensionTravel, 0.02f);
+        const float frequency = std::clamp(settings.suspensionFrequency, 0.3f, 10.f);
+        // How far the weight of the car presses the springs in at rest.
+        const float omega = 2.f * JPH::JPH_PI * frequency;
+        const float sag = std::min(system->GetGravity().Length() / (omega * omega), travel * 0.8f);
+        constexpr float kMinLength = 0.05f;
+
+        JPH::VehicleConstraintSettings vehicle;
+        vehicle.mUp = JPH::Vec3::sAxisY();
+        vehicle.mForward = -JPH::Vec3::sAxisZ();
+        vehicle.mMaxPitchRollAngle = JPH::DegreesToRadians(std::clamp(settings.maxTiltDeg, 5.f, 180.f));
+
+        const std::string* names[4] = { &settings.wheelFrontLeft, &settings.wheelFrontRight,
+                                        &settings.wheelRearLeft, &settings.wheelRearRight };
+        const math::Vec3 ownerScale = ComputeWorldPose(world, owner).scale;
+        for (uint32_t i = 0u; i < 4u; ++i)
+        {
+            VehicleWheel& wheel = out.wheels[i];
+            const bool front = i < 2u, left = (i & 1u) == 0u;
+            wheel.entity = FindDescendant(world, owner, *names[i]);
+            wheel.rest.position = { (left ? -0.5f : 0.5f) * settings.trackWidth, settings.wheelHeight,
+                                    (front ? -0.5f : 0.5f) * settings.wheelBase };
+            if (wheel.entity.IsValid())
+            {
+                if (previous && previous->wheels[i].entity == wheel.entity)
+                    wheel.rest = previous->wheels[i].rest;
+                else
+                {
+                    const Pose pose = ComputePoseInOwner(world, wheel.entity, owner, ownerScale, poseChain);
+                    wheel.rest = { pose.position, pose.rotation };
+                }
+            }
+
+            JPH::Ref<JPH::WheelSettingsWV> w = new JPH::WheelSettingsWV();
+            w->mSuspensionMinLength = kMinLength;
+            w->mSuspensionMaxLength = kMinLength + travel;
+            w->mPosition = ToJolt(wheel.rest.position) + JPH::Vec3(0.f, w->mSuspensionMaxLength - sag, 0.f);
+            w->mSuspensionDirection = -JPH::Vec3::sAxisY();
+            w->mSteeringAxis = JPH::Vec3::sAxisY();
+            w->mWheelUp = JPH::Vec3::sAxisY();
+            w->mWheelForward = vehicle.mForward;
+            w->mSuspensionSpring.mFrequency = frequency;
+            w->mSuspensionSpring.mDamping = std::clamp(settings.suspensionDamping, 0.f, 2.f);
+            w->mRadius = radius;
+            w->mWidth = std::max(settings.wheelWidth, 0.02f);
+            w->mInertia = 0.5f * 20.f * radius * radius;   // a wheel of 20 kg
+            w->mMaxSteerAngle = front ? JPH::DegreesToRadians(std::clamp(settings.maxSteerDeg, 0.f, 80.f)) : 0.f;
+            w->mMaxBrakeTorque = std::max(settings.brakeTorque, 0.f);
+            w->mMaxHandBrakeTorque = front ? 0.f : std::max(settings.handbrakeTorque, 0.f);
+            const float grip = std::max(settings.tireGrip, 0.f);
+            for (auto& point : w->mLongitudinalFriction.mPoints) point.mY *= grip;
+            for (auto& point : w->mLateralFriction.mPoints) point.mY *= grip;
+            vehicle.mWheels.push_back(w.GetPtr());
+        }
+
+        JPH::Ref<JPH::WheeledVehicleControllerSettings> controller = new JPH::WheeledVehicleControllerSettings();
+        controller->mEngine.mMaxTorque = std::max(settings.engineTorque, 0.f);
+        const bool frontDriven = settings.drive != VehicleDrive::Rear, rearDriven = settings.drive != VehicleDrive::Front;
+        const float share = frontDriven && rearDriven ? 0.5f : 1.f;
+        const auto addDifferential = [&](int leftWheel) {
+            JPH::VehicleDifferentialSettings differential;
+            differential.mLeftWheel = leftWheel;
+            differential.mRightWheel = leftWheel + 1;
+            differential.mEngineTorqueRatio = share;
+            controller->mDifferentials.push_back(differential);
+        };
+        if (frontDriven) addDifferential(0);
+        if (rearDriven)  addDifferential(2);
+        vehicle.mController = controller;
+
+        vehicle.mAntiRollBars.resize(2);
+        vehicle.mAntiRollBars[0].mLeftWheel = 0; vehicle.mAntiRollBars[0].mRightWheel = 1;
+        vehicle.mAntiRollBars[1].mLeftWheel = 2; vehicle.mAntiRollBars[1].mRightWheel = 3;
+
+        {
+            JPH::BodyLockWrite lock(system->GetBodyLockInterface(), body.id);
+            if (!lock.Succeeded())
+                return false;
+            out.constraint = new JPH::VehicleConstraint(lock.GetBody(), vehicle);
+        }
+        // A cylinder instead of a ray: a wheel rolls over the edges of the terrain's
+        // triangles and up a kerb instead of jumping.
+        out.constraint->SetVehicleCollisionTester(
+            new JPH::VehicleCollisionTesterCastCylinder(Bodies().GetObjectLayer(body.id)));
+        system->AddConstraint(out.constraint);
+        system->AddStepListener(out.constraint);
+        for (uint32_t i = 0u; i < 4u; ++i)
+            out.wheels[i].previous = out.wheels[i].current = ReadWheelPose(*out.constraint, i);
+        return true;
+    }
+
+    void SyncVehicles(const ecs::World& world)
+    {
+        std::unordered_set<uint32_t> seen;
+        world.View<VehicleComponent>([&](EntityID id, const VehicleComponent& settings) {
+            const auto body = bodies.find(id.value);
+            if (!settings.enabled || body == bodies.end() || body->second.type != RigidBodyType::Dynamic)
+                return;
+            seen.insert(id.value);
+            auto it = vehicles.find(id.value);
+            if (it != vehicles.end() && it->second.constraint && it->second.body == body->second.id &&
+                it->second.settings == settings)
+                return;
+            VehicleRecord record;
+            const VehicleRecord* previous = it != vehicles.end() ? &it->second : nullptr;
+            if (it != vehicles.end())
+                DestroyVehicle(it->second);
+            if (CreateVehicle(world, id, settings, body->second, previous, record))
+            {
+                if (previous)
+                    record.steer = previous->steer;
+                vehicles[id.value] = std::move(record);
+            }
+        });
+        for (auto it = vehicles.begin(); it != vehicles.end();)
+        {
+            if (seen.count(it->first))
+            {
+                ++it;
+                continue;
+            }
+            DestroyVehicle(it->second);
+            it = vehicles.erase(it);
+        }
+    }
+
+    float ForwardSpeed(const VehicleRecord& record) const
+    {
+        const JPH::BodyInterface& bi = system->GetBodyInterface();
+        return bi.GetLinearVelocity(record.body).Dot(bi.GetRotation(record.body) * -JPH::Vec3::sAxisZ());
+    }
+
+    void StepVehicles(float dt)
+    {
+        for (auto& [ownerValue, record] : vehicles)
+        {
+            if (!record.constraint)
+                continue;
+            for (VehicleWheel& wheel : record.wheels)
+                wheel.previous = wheel.current;
+            VehicleInput input;
+            if (const auto it = vehicleInput.find(ownerValue); it != vehicleInput.end())
+                input = it->second;
+            // Keys are all or nothing; the wheels take a third of a second from straight to full.
+            const float turn = 3.f * dt;
+            record.steer += std::clamp(input.steer - record.steer, -turn, turn);
+            const float speed = ForwardSpeed(record);
+            // Gas against the direction of travel: brake first, then change direction.
+            if (input.throttle * speed < 0.f && std::fabs(speed) > 1.f)
+            {
+                input.brake = std::max(input.brake, std::fabs(input.throttle));
+                input.throttle = 0.f;
+            }
+            if (input.throttle != 0.f || input.brake != 0.f || input.handbrake != 0.f || record.steer != 0.f)
+                Bodies().ActivateBody(record.body);
+            static_cast<JPH::WheeledVehicleController*>(record.constraint->GetController())
+                ->SetDriverInput(input.throttle, record.steer, input.brake, input.handbrake);
+        }
+    }
+
+    void ReadWheels()
+    {
+        for (auto& [ownerValue, record] : vehicles)
+            if (record.constraint)
+                for (uint32_t i = 0u; i < 4u; ++i)
+                    record.wheels[i].current = ReadWheelPose(*record.constraint, i);
+    }
+
+    // After the body of the car was written: its wheels at the same point in time.
+    void WriteWheels(ecs::World& world, float alpha)
+    {
+        for (const auto& [ownerValue, record] : vehicles)
+        {
+            const EntityID owner(ownerValue);
+            if (!record.constraint || !world.IsAlive(owner))
+                continue;
+            const Pose car = ComputeWorldPose(world, owner);
+            for (const VehicleWheel& wheel : record.wheels)
+            {
+                if (!wheel.entity.IsValid() || !world.IsAlive(wheel.entity))
+                    continue;
+                const math::Vec3 position = math::Vec3::Lerp(wheel.previous.position, wheel.current.position, alpha);
+                const math::Quat rotation = math::Quat::Slerp(wheel.previous.rotation, wheel.current.rotation, alpha);
+                const math::Quat worldRotation = (car.rotation * rotation * wheel.rest.rotation).Normalized();
+                (void)WriteBackPose(world, wheel.entity, car.position + car.rotation.Rotate(position), &worldRotation);
+            }
+        }
+    }
+
     // Befehle aus Scripts fuer Koerper, die erst beim naechsten Sync entstehen
     // (Scripts laufen vor der Physik, z.B. AddImpulse in OnStart eines Prefabs).
     enum class CommandKind : uint8_t { Force, Impulse, Velocity };
@@ -1021,6 +1331,8 @@ struct PhysicsWorld::Impl
 
     void DestroyBody(const BodyRecord& record)
     {
+        if (auto it = vehicles.find(record.owner); it != vehicles.end())
+            DestroyVehicle(it->second);   // the entry keeps the rest pose of the wheels
         PurgeContacts(record);
         Bodies().RemoveBody(record.id);
         Bodies().DestroyBody(record.id);
@@ -1034,6 +1346,9 @@ struct PhysicsWorld::Impl
         for (auto& [owner, record] : characters)
             DestroyCharacter(record, owner, false);
         characters.clear();
+        for (auto& [owner, record] : vehicles)
+            DestroyVehicle(record);
+        vehicles.clear();
         for (const auto& [owner, record] : bodies)
         {
             Bodies().RemoveBody(record.id);
@@ -1121,9 +1436,12 @@ struct PhysicsWorld::Impl
             {
                 // Erster Collider dieses Owners in diesem Sync.
                 const uint32_t group = CollisionGroup(world, probe.owner);
+                const auto* vehicle = world.Get<VehicleComponent>(probe.owner);
+                const float massOffsetY = vehicle && vehicle->enabled ? vehicle->centerOfMass : 0.f;
                 cached.shapeChanged = inserted || desc.owner != probe.owner ||
                                       desc.hasRigidBody != probe.hasRigidBody ||
                                       desc.collisionGroup != group || desc.planar != probe.planar ||
+                                      desc.massOffsetY != massOffsetY ||
                                       (probe.hasRigidBody && !SameRigidBodyParams(desc.rigidBody, probe.rigidBody));
                 if (inserted || desc.owner != probe.owner)
                     colliderSetChanged = true;
@@ -1131,6 +1449,7 @@ struct PhysicsWorld::Impl
                 desc.hasRigidBody   = probe.hasRigidBody;
                 desc.rigidBody      = probe.rigidBody;
                 desc.planar         = probe.planar;
+                desc.massOffsetY    = massOffsetY;
                 desc.collisionGroup = group;
                 desc.pose           = ComputeWorldPose(world, desc.owner);
                 cached.stamp = syncStamp;
@@ -1221,6 +1540,41 @@ struct PhysicsWorld::Impl
             }
         });
 
+        // The mesh itself (terrain). Until its triangles are loaded there is no body.
+        if (meshAssets)
+            world.View<MeshColliderComponent>([&](EntityID id, const MeshColliderComponent& collider) {
+                const auto* component = world.Get<MeshComponent>(id);
+                if (!collider.enabled || !component)
+                    return;
+                const assets::MeshAsset* mesh = meshAssets->meshes.Get(component->mesh);
+                if (!mesh || std::none_of(mesh->submeshes.begin(), mesh->submeshes.end(), [](const assets::SubMeshData& sub) {
+                        return sub.positions.size() >= 9u && sub.indices.size() >= 3u;
+                    }))
+                    return;
+                BodyDesc probe{};
+                if (!ResolveOwner(world, id, probe))
+                    return;
+                if (EffectiveType(probe) == RigidBodyType::Dynamic)
+                {
+                    // Triangles have no inside and so no mass.
+                    if (warnedMesh.insert(id.value).second)
+                        Debug::LogWarning("PhysicsWorld: the mesh collider of entity %u is ignored: a dynamic rigid body "
+                                          "needs boxes, spheres or capsules.", id.value);
+                    return;
+                }
+                addCollider(id, [&](const Pose& local, ColliderDesc& c) {
+                    c.kind = ColliderKind::Mesh;
+                    c.position = local.position;
+                    c.rotation = local.rotation;
+                    c.halfExtents = local.scale;
+                    c.mesh = mesh;
+                    c.meshHandle = component->mesh.value;
+                    c.meshRevision = mesh->geometryRevision;
+                    c.friction = std::max(0.f, collider.friction);
+                    c.restitution = std::clamp(collider.restitution, 0.f, 1.f);
+                });
+            });
+
         // Shapes of other addons (2D colliders), in the entity's space like ColliderComponent.
         if (shapeSource)
             shapeSource->ForEachShape(world, [&](EntityID id, const ExternalShape& shape) {
@@ -1299,6 +1653,12 @@ struct PhysicsWorld::Impl
             return false;
 
         const RigidBodyType type = EffectiveType(desc);
+        if (type == RigidBodyType::Dynamic && desc.massOffsetY != 0.f)
+        {
+            auto shifted = JPH::OffsetCenterOfMassShapeSettings(JPH::Vec3(0.f, desc.massOffsetY, 0.f), shape).Create();
+            if (!shifted.HasError())
+                shape = shifted.Get();
+        }
         const JPH::EMotionType motion =
             type == RigidBodyType::Dynamic   ? JPH::EMotionType::Dynamic :
             type == RigidBodyType::Kinematic ? JPH::EMotionType::Kinematic :
@@ -1308,6 +1668,11 @@ struct PhysicsWorld::Impl
         JPH::BodyCreationSettings bcs(shape, ToJolt(desc.pose.position), ToJolt(desc.pose.rotation),
                                       motion, layer);
         bcs.mUserData = desc.owner.value;
+        if (!desc.hasRigidBody && desc.colliders.front().kind == ColliderKind::Mesh)
+        {
+            bcs.mFriction    = desc.colliders.front().friction;
+            bcs.mRestitution = desc.colliders.front().restitution;
+        }
         if (desc.hasRigidBody)
         {
             const RigidBodyComponent& rb = desc.rigidBody;
@@ -1463,6 +1828,11 @@ void PhysicsWorld::SetShapeSource(const IPhysicsShapeSource* source) noexcept
     m_impl->shapeSource = source;
 }
 
+void PhysicsWorld::SetMeshAssets(const assets::AssetRegistry* assets) noexcept
+{
+    m_impl->meshAssets = assets;
+}
+
 void PhysicsWorld::Sync(ecs::World& world)
 {
     Impl& impl = *m_impl;
@@ -1598,6 +1968,7 @@ void PhysicsWorld::Sync(ecs::World& world)
         record.lastRotation = desc.pose.rotation;
     }
 
+    impl.SyncVehicles(world);
     impl.SyncCharacters(world);
     impl.FlushPendingCommands();
 
@@ -1654,11 +2025,13 @@ void PhysicsWorld::StepFixed(uint32_t remainingInFrame)
         record.prevPosition = FromJolt(record.character->GetPosition());
 
     impl.StepCharacters(fixed);
+    impl.StepVehicles(fixed);
     for (auto& [owner, input] : impl.characterInput)
         input.jumpSpeed = 0.f;   // nicht eingeloester Sprung verfaellt
 
     const JPH::EPhysicsUpdateError error = impl.system->Update(
         fixed, 1, impl.tempAllocator.get(), impl.jobSystem.get());
+    impl.ReadWheels();
     impl.ProcessContacts();
     if (error != JPH::EPhysicsUpdateError::None)
         Debug::LogWarning("PhysicsWorld: Update meldet Fehler 0x%x (Limits erhoehen?)",
@@ -1730,6 +2103,7 @@ void PhysicsWorld::WriteBack(ecs::World& world, float alpha)
         record.lastRotation = rotation;
         record.hasWritten   = true;
     }
+    impl.WriteWheels(world, alpha);
 }
 
 void PhysicsWorld::Reset()
@@ -1739,6 +2113,8 @@ void PhysicsWorld::Reset()
     impl.warnedNested.clear();
     impl.pendingCommands.clear();
     impl.characterInput.clear();
+    impl.vehicleInput.clear();
+    impl.warnedMesh.clear();
     impl.clock.Reset();
 }
 
@@ -1854,6 +2230,38 @@ bool PhysicsWorld::IsCharacterGrounded(EntityID entity) const
 bool PhysicsWorld::HasCharacter(EntityID entity) const noexcept
 {
     return m_impl->characters.find(entity.value) != m_impl->characters.end();
+}
+
+bool PhysicsWorld::SetVehicleInput(EntityID entity, float throttle, float steer, float brake, float handbrake)
+{
+    if (!m_impl->initialized || !entity.IsValid())
+        return false;
+    m_impl->vehicleInput[entity.value] = { std::clamp(throttle, -1.f, 1.f), std::clamp(steer, -1.f, 1.f),
+                                           std::clamp(brake, 0.f, 1.f), std::clamp(handbrake, 0.f, 1.f) };
+    return true;
+}
+
+float PhysicsWorld::VehicleSpeed(EntityID entity) const
+{
+    const auto it = m_impl->vehicles.find(entity.value);
+    return it != m_impl->vehicles.end() && it->second.constraint ? m_impl->ForwardSpeed(it->second) : 0.f;
+}
+
+uint32_t PhysicsWorld::VehicleWheelsOnGround(EntityID entity) const
+{
+    const auto it = m_impl->vehicles.find(entity.value);
+    if (it == m_impl->vehicles.end() || !it->second.constraint)
+        return 0u;
+    uint32_t count = 0u;
+    for (const JPH::Wheel* wheel : it->second.constraint->GetWheels())
+        count += wheel->HasContact() ? 1u : 0u;
+    return count;
+}
+
+bool PhysicsWorld::HasVehicle(EntityID entity) const noexcept
+{
+    const auto it = m_impl->vehicles.find(entity.value);
+    return it != m_impl->vehicles.end() && it->second.constraint != nullptr;
 }
 
 size_t PhysicsWorld::CharacterCount() const noexcept

@@ -103,6 +103,8 @@ struct PrefabEntityRecord
     std::optional<RigidBodyComponent>       rigidBody;
     std::optional<ColliderComponent>        collider;   // Core; older files: sphere/capsule/solid OBB
     std::optional<CharacterControllerComponent> characterController;
+    std::optional<MeshColliderComponent>    meshCollider;
+    std::optional<VehicleComponent>         vehicle;
 
     // Audio-Addon (nur Daten)
     std::optional<AudioSourceComponent>     audioSource;

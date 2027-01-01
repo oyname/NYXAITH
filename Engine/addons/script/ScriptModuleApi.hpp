@@ -20,7 +20,8 @@ namespace engine::script {
 // 16: IScriptContext gained GetSprites2D (vtable change), ISprite2DService (animation, collision,
 //     physics, tilemaps, 2D light, 9-slice).
 // 17: mouse control in IScriptContext and platform::IInput (vtable changes).
-inline constexpr uint32_t ScriptModuleAbiVersion = 17;
+// 18: vehicles in IPhysicsService (vtable changes).
+inline constexpr uint32_t ScriptModuleAbiVersion = 18;
 
 struct ScriptModuleAbi
 {

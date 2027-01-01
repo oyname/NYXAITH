@@ -7299,6 +7299,30 @@ void KromEditorApp::CreateEditorTool(const std::string& templateName)
     if (m_projectRoot.empty()) { ReportScriptBuildError(Translate("project.no_project")); return; }
     namespace fs = std::filesystem;
     const auto& paths = GetEnginePaths();
+    if (templateName.starts_with("scripts/"))
+    {
+        // A game script (header and source) into Assets/Scripts, never over an existing one.
+        const fs::path from = paths.sdk ? paths.projectTemplateDir.parent_path() : paths.engineSourceDir / "templates";
+        const std::string name = templateName.substr(8u);
+        const fs::path to = m_projectRoot / "Assets" / "Scripts" / name;
+        std::error_code ec;
+        if (fs::exists(to / (name + ".hpp"), ec) || fs::exists(to / (name + ".cpp"), ec))
+            m_editorFrameCtx->lastFileMessage = Translate("editor_tools.script_exists") + name;
+        else
+        {
+            fs::create_directories(to, ec);
+            for (const char* extension : { ".hpp", ".cpp" })
+                if (!ec) fs::copy_file(from / "scripts" / (name + extension), to / (name + extension), ec);
+            if (ec)
+            {
+                ReportScriptBuildError(Translate("editor_tools.create_failed") + PathToUtf8(to));
+                return;
+            }
+            m_editorFrameCtx->lastFileMessage = Translate("editor_tools.script_created") + name;
+        }
+        (void)renderer::addons::editor::RevealEditorAsset(*m_editorFrameCtx, "Scripts/" + name + "/" + name + ".cpp");
+        return;
+    }
     const fs::path source = (paths.sdk ? paths.projectTemplateDir.parent_path() : paths.engineSourceDir / "templates") /
                             "editor" / (templateName + ".cpp");
     const fs::path directory = m_projectRoot / "Assets" / "Editor";
@@ -7702,6 +7726,7 @@ engine::gameplay::GameSimulationHooks KromEditorApp::MakeEditorPlayHooks()
     hooks.instantiatePrefab = &m_playInstantiatePrefab;
     hooks.materials = &m_materialSystem;
     hooks.jobs = &m_jobSystem;
+    hooks.meshAssets = &m_assetRegistry;
     hooks.destroyEntity = [this](EntityID id) { DestroyEntityTree(*m_world, id); };
     hooks.loadScene = [this](const engine::script::SceneLoadRequest& request) { LoadSceneForPlay(request); };
     hooks.quit = [this] { m_playQuit = true; };

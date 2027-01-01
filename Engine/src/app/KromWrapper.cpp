@@ -1588,6 +1588,7 @@ int Run()
         hooks.prefabInstantiated = &prefabInstantiated;
         hooks.materials = &state.materialSystem;
         hooks.jobs = &state.jobSystem;
+        hooks.meshAssets = &state.assetRegistry;
 #ifdef KROM_WITH_2D
         hooks.sprites2d = internal::ScriptService2D(internal::Get2DContext());
         hooks.physicsShapes = internal::PhysicsShapes2D();

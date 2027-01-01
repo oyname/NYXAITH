@@ -4,6 +4,8 @@
 namespace engine {
 struct RigidBodyComponent;
 struct CharacterControllerComponent;
+struct MeshColliderComponent;
+struct VehicleComponent;
 }
 
 namespace engine::physics {
@@ -27,5 +29,9 @@ void WriteRigidBodyFields(serialization::JsonWriter& w, const RigidBodyComponent
 void ReadRigidBodyFields(const serialization::JsonValue& v, RigidBodyComponent& c);
 void WriteCharacterControllerFields(serialization::JsonWriter& w, const CharacterControllerComponent& c);
 void ReadCharacterControllerFields(const serialization::JsonValue& v, CharacterControllerComponent& c);
+void WriteMeshColliderFields(serialization::JsonWriter& w, const MeshColliderComponent& c);
+void ReadMeshColliderFields(const serialization::JsonValue& v, MeshColliderComponent& c);
+void WriteVehicleFields(serialization::JsonWriter& w, const VehicleComponent& c);
+void ReadVehicleFields(const serialization::JsonValue& v, VehicleComponent& c);
 
 } // namespace engine::physics

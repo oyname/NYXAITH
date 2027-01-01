@@ -3683,6 +3683,98 @@ static void DrawCharacterControllerSection(EditorFrameContext& ctx, EntityID ent
     value_ui::DragFloat(TranslateLabel("physics.gravity_scale", "Schwerkraft-Faktor##cc_gravity").c_str(), &cc->gravityScale, 0.01f, -10.f, 10.f, "%.2f");
 }
 
+// Header and context menu of a physics component. True: draw the fields.
+template<typename T>
+static bool PhysicsComponentHeader(EditorFrameContext& ctx, EntityID entity, const char* label, const char* removeLabel,
+                                   ComponentIcon icon)
+{
+    const std::string id = std::string("##") + label;
+    const bool open = ComponentHeader((Translate(label) + id).c_str(), icon);
+    bool removed = false;
+    if (BeginComponentContextMenu((id + "_ctx").c_str()))
+    {
+        DrawComponentClipboardMenuItems<T>(ctx, entity, label);
+        ImGui::Separator();
+        if (ImGui::MenuItem(Translate(removeLabel)))
+        {
+            EditComponents<T>(ctx, "history.remove_component", entity, [&] { ctx.world.Remove<T>(entity); });
+            removed = true;
+        }
+        ImGui::EndPopup();
+    }
+    return open && !removed;
+}
+
+static void DrawMeshColliderSection(EditorFrameContext& ctx, EntityID entity)
+{
+    auto* collider = ctx.world.Get<MeshColliderComponent>(entity);
+    if (!collider || !PhysicsComponentHeader<MeshColliderComponent>(ctx, entity, "component.mesh_collider",
+                                                                    "component.remove_mesh_collider", ComponentIcon::Mesh))
+        return;
+    ComponentUndoScope<MeshColliderComponent> undo(ctx, entity, "mesh_collider", "history.edit_mesh_collider");
+    value_ui::Checkbox(TranslateLabel("field.enabled", "Active##mesh_collider").c_str(), &collider->enabled);
+    value_ui::TextDisabled(Translate("mesh_collider.help"));
+    const ImVec4 warnColor(1.f, 0.7f, 0.2f, 1.f);
+    if (!ctx.world.Has<MeshComponent>(entity))
+        ImGui::TextColored(warnColor, "%s", Translate("mesh_collider.no_mesh"));
+    if (const EntityID body = FindRigidBodyAncestor(ctx.world, entity); body.IsValid())
+        if (const auto* rb = std::as_const(ctx.world).Get<RigidBodyComponent>(body); rb && rb->type == RigidBodyType::Dynamic)
+            ImGui::TextColored(warnColor, "%s", Translate("mesh_collider.dynamic"));
+    value_ui::DragFloat(TranslateLabel("physics.friction", "Friction##mesh_collider").c_str(), &collider->friction, 0.01f, 0.f, 2.f, "%.2f");
+    value_ui::DragFloat(TranslateLabel("physics.restitution", "Restitution##mesh_collider").c_str(), &collider->restitution, 0.01f, 0.f, 1.f, "%.2f");
+}
+
+static void DrawVehicleSection(EditorFrameContext& ctx, EntityID entity)
+{
+    auto* car = ctx.world.Get<VehicleComponent>(entity);
+    if (!car || !PhysicsComponentHeader<VehicleComponent>(ctx, entity, "component.vehicle", "component.remove_vehicle",
+                                                          ComponentIcon::Character))
+        return;
+    ComponentUndoScope<VehicleComponent> undo(ctx, entity, "vehicle", "history.edit_vehicle");
+    value_ui::Checkbox(TranslateLabel("field.enabled", "Active##vehicle").c_str(), &car->enabled);
+    value_ui::TextDisabled(Translate("vehicle.help"));
+    if (const auto* rb = std::as_const(ctx.world).Get<RigidBodyComponent>(entity); !rb || rb->type != RigidBodyType::Dynamic)
+        ImGui::TextColored(ImVec4(1.f, 0.7f, 0.2f, 1.f), "%s", Translate("vehicle.no_rigidbody"));
+    ImGui::Separator();
+
+    const char* drives[] = { Translate("vehicle.drive_front"), Translate("vehicle.drive_rear"), Translate("vehicle.drive_all") };
+    int drive = static_cast<int>(car->drive);
+    if (value_ui::Combo(TranslateLabel("vehicle.drive", "Drive##vehicle").c_str(), &drive, drives, 3))
+        car->drive = static_cast<VehicleDrive>(std::clamp(drive, 0, 2));
+    const auto drag = [](const char* label, float& value, float speed, float min, float max, const char* format) {
+        value_ui::DragFloat((std::string(Translate(label)) + "##vehicle").c_str(), &value, speed, min, max, format);
+        value = std::clamp(value, min, max);
+    };
+    drag("vehicle.engine_torque",    car->engineTorque,    5.f,    0.f,   10000.f, "%.0f Nm");
+    drag("vehicle.brake_torque",     car->brakeTorque,     10.f,   0.f,   20000.f, "%.0f Nm");
+    drag("vehicle.handbrake_torque", car->handbrakeTorque, 10.f,   0.f,   40000.f, "%.0f Nm");
+    drag("vehicle.max_steer",        car->maxSteerDeg,     0.5f,   0.f,   80.f,    "%.0f\xC2\xB0");
+    drag("vehicle.tire_grip",        car->tireGrip,        0.01f,  0.f,   5.f,     "%.2f");
+    drag("vehicle.center_of_mass",   car->centerOfMass,    0.01f,  -3.f,  3.f,     "%.2f m");
+    drag("vehicle.max_tilt",         car->maxTiltDeg,      0.5f,   5.f,   180.f,   "%.0f\xC2\xB0");
+    ImGui::Separator();
+    drag("vehicle.suspension_travel",    car->suspensionTravel,    0.01f, 0.02f, 2.f,  "%.2f m");
+    drag("vehicle.suspension_frequency", car->suspensionFrequency, 0.05f, 0.3f,  10.f, "%.2f Hz");
+    drag("vehicle.suspension_damping",   car->suspensionDamping,   0.01f, 0.f,   2.f,  "%.2f");
+    ImGui::Separator();
+    drag("vehicle.wheel_radius", car->wheelRadius, 0.01f, 0.05f, 5.f, "%.2f m");
+    drag("vehicle.wheel_width",  car->wheelWidth,  0.01f, 0.02f, 3.f, "%.2f m");
+    const auto name = [](const char* label, std::string& value) {
+        char buffer[128];
+        std::snprintf(buffer, sizeof(buffer), "%s", value.c_str());
+        if (value_ui::InputText((std::string(Translate(label)) + "##vehicle").c_str(), buffer, sizeof(buffer)))
+            value = buffer;
+    };
+    name("vehicle.wheel_fl", car->wheelFrontLeft);
+    name("vehicle.wheel_fr", car->wheelFrontRight);
+    name("vehicle.wheel_rl", car->wheelRearLeft);
+    name("vehicle.wheel_rr", car->wheelRearRight);
+    value_ui::TextDisabled(Translate("vehicle.wheels_help"));
+    drag("vehicle.track_width",  car->trackWidth,  0.01f, 0.1f, 10.f, "%.2f m");
+    drag("vehicle.wheel_base",   car->wheelBase,   0.01f, 0.1f, 20.f, "%.2f m");
+    drag("vehicle.wheel_height", car->wheelHeight, 0.01f, -5.f, 5.f,  "%.2f m");
+}
+
 // Saved fields only: runtime state (target cache, last solve) is no edit.
 struct AimConstraintEqual
 {
@@ -6372,7 +6464,7 @@ void DrawSceneSettingsPanel(EditorFrameContext& ctx)
     ImGui::End();
 }
 
-// Draws the component cards of one entity. shown (21 entries, indexed like the
+// Draws the component cards of one entity. shown (23 entries, indexed like the
 // drawers) limits which sections appear; null draws all of them.
 // Components of addons this build lacks (UnknownComponentsComponent): what is
 // kept, that saving keeps it, and how to drop it.
@@ -6443,16 +6535,16 @@ static void DrawComponentSections(EditorFrameContext& ctx, EntityID selected, co
     if (isInactive) ImGui::BeginDisabled();
 
     using SectionDrawer = void (*)(EditorFrameContext&, EntityID);
-    static constexpr std::array<SectionDrawer, 21> drawers = {
+    static constexpr std::array<SectionDrawer, 23> drawers = {
         DrawTransformSection, DrawCameraSection, DrawLightSection, DrawMeshSection,
         DrawMaterialSlotsSection, DrawRigidBodySection, DrawColliderSection,
         DrawOBBSection, DrawCharacterControllerSection,
         DrawAudioSourceSection, DrawAudioListenerSection, DrawParticleEmitterRows,
         DrawMaterialSection, DrawScriptSection, DrawAnimatorSection, DrawReflectionProbeSection,
         DrawPostProcessVolumeSection, DrawAimConstraintSection, DrawTwoBoneIkSection, DrawFootPlacementSection,
-        DrawUiLayoutSection
+        DrawUiLayoutSection, DrawMeshColliderSection, DrawVehicleSection
     };
-    static std::array<int, 21> order = {0, 1, 2, 15, 16, 3, 4, 5, 12, 14, 17, 18, 19, 6, 7, 8, 9, 10, 11, 20, 13};
+    static std::array<int, 23> order = {0, 1, 2, 15, 16, 3, 4, 5, 12, 14, 17, 18, 19, 6, 21, 7, 8, 22, 9, 10, 11, 20, 13};
     // Flat layout: every component is a header bar across the full width and
     // its fields below as rows divided by faint lines. Rows are more compact
     // than elsewhere in the editor and drag values are left-aligned.
@@ -6637,6 +6729,35 @@ static void AddRigidBodyTo(EditorFrameContext& ctx, EntityID e)
     });
 }
 
+static void AddVehicleTo(EditorFrameContext& ctx, EntityID e)
+{
+    // A car needs a dynamic rigid body with a shape: both come along, one undo step.
+    EditComponents<ColliderComponent, RigidBodyComponent, VehicleComponent>(ctx, "history.add_component", e, [&] {
+        uint32_t childColliders = 0u;
+        CountChildColliders(ctx.world, e, childColliders);
+        if (!HasPhysicsCollider(ctx.world, e) && childColliders == 0u)
+        {
+            ColliderShape box = MakeFittedColliderShape(ColliderShapeType::Box, ctx.world.Get<BoundsComponent>(e));
+            if (!ctx.world.Has<BoundsComponent>(e))
+            {
+                // An empty object: the body of a small car above its wheels.
+                box.centerOffset = {0.f, 0.8f, 0.f};
+                box.halfExtents = {0.85f, 0.4f, 1.9f};
+            }
+            if (!ctx.world.Has<ColliderComponent>(e))
+                ctx.world.Add<ColliderComponent>(e, ColliderComponent{});
+            ctx.world.Get<ColliderComponent>(e)->shapes.push_back(box);
+        }
+        if (!ctx.world.Has<RigidBodyComponent>(e))
+        {
+            RigidBodyComponent body;
+            body.mass = 1200.f;
+            ctx.world.Add<RigidBodyComponent>(e, body);
+        }
+        ctx.world.Add<VehicleComponent>(e, VehicleComponent{});
+    });
+}
+
 static void AddDefaultMaterialTo(EditorFrameContext& ctx, EntityID e)
 {
     EditComponents<MaterialComponent>(ctx, "history.assign_material", e, [&] { AssignDefaultMaterialToEntity(ctx, e); });
@@ -6725,6 +6846,15 @@ static void DrawAddComponentPopup(EditorFrameContext& ctx, std::span<const Entit
         ImGui::SetTooltip("%s", Translate(AllTargetsHave<ColliderComponent>(ctx, targets)
                                               ? "collider.menu_add_tip" : "collider.menu_tip"));
 
+    // Exact collision with the mesh, for terrain and level geometry.
+    const bool hasMeshCollider = AllTargetsHave<MeshColliderComponent>(ctx, targets);
+    if (ImGui::MenuItem(Translate("component.mesh_collider"), nullptr, false, !hasMeshCollider))
+        AddComponentToTargets(ctx, targets, addLabel,
+            [&](EntityID e) { return !ctx.world.Has<MeshColliderComponent>(e); },
+            [&](EntityID e) { AddDefaultComponentTo<MeshColliderComponent>(ctx, e); });
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", Translate("mesh_collider.help"));
+
     // Trigger-Zone (OBB mit isTrigger) — auch ohne Mesh.
     const bool hasOBB = AllTargetsHave<OBBComponent>(ctx, targets);
     if (hasOBB) ImGui::BeginDisabled();
@@ -6747,6 +6877,14 @@ static void DrawAddComponentPopup(EditorFrameContext& ctx, std::span<const Entit
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip(hasCharacter ? Translate("physics.character_exists")
                                        : Translate("physics.character_help"));
+
+    const bool hasVehicle = AllTargetsHave<VehicleComponent>(ctx, targets);
+    if (ImGui::MenuItem(Translate("component.vehicle"), nullptr, false, !hasVehicle))
+        AddComponentToTargets(ctx, targets, addLabel,
+            [&](EntityID e) { return !ctx.world.Has<VehicleComponent>(e); },
+            [&](EntityID e) { AddVehicleTo(ctx, e); });
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", Translate("vehicle.help"));
 
     // Audio
     ImGui::Separator();
@@ -6880,8 +7018,10 @@ static void DrawSharedComponentSections(EditorFrameContext& ctx, std::span<const
         {16, ComponentTypeID<PostProcessVolumeComponent>::Get()},
         {19, ComponentTypeID<FootPlacementComponent>::Get()},
         {20, ComponentTypeID<UiLayoutComponent>::Get()},
+        {21, ComponentTypeID<MeshColliderComponent>::Get()},
+        {22, ComponentTypeID<VehicleComponent>::Get()},
     };
-    std::array<bool, 21> shown{};
+    std::array<bool, 23> shown{};
     std::vector<uint32_t> types;
     for (const auto& candidate : candidates)
     {
@@ -7664,6 +7804,8 @@ const AddableComponent kAddableComponents[] = {
     {"RigidBodyComponent",           TypeIdOf<RigidBodyComponent>,           detail::AddRigidBodyTo},
     {"OBBComponent",                 TypeIdOf<OBBComponent>,                 detail::AddTriggerZoneTo},
     {"CharacterControllerComponent", TypeIdOf<CharacterControllerComponent>, detail::AddCharacterControllerTo},
+    {"MeshColliderComponent",        TypeIdOf<MeshColliderComponent>,        detail::AddDefaultComponentTo<MeshColliderComponent>},
+    {"VehicleComponent",             TypeIdOf<VehicleComponent>,             detail::AddVehicleTo},
     {"AudioSourceComponent",         TypeIdOf<AudioSourceComponent>,         detail::AddDefaultComponentTo<AudioSourceComponent>},
     {"AudioListenerComponent",       TypeIdOf<AudioListenerComponent>,       detail::AddDefaultComponentTo<AudioListenerComponent>},
     {"ParticleEmitterComponent",     TypeIdOf<ParticleEmitterComponent>,     detail::AddDefaultComponentTo<ParticleEmitterComponent>},

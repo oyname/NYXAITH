@@ -106,6 +106,10 @@ int main(int argc, char** argv)
     if (argc > 1 && std::strcmp(argv[1], "--gi") == 0)
         return RunGiTests();
 #endif
+#if defined(KROM_TESTS_HAVE_PHYSICS)
+    if (argc > 1 && std::strcmp(argv[1], "--physics") == 0)
+        return RunPhysicsTests();
+#endif
 #if defined(KROM_TESTS_HAVE_PARTICLES)
     if (argc > 1 && std::strcmp(argv[1], "--particles") == 0)
         return RunParticleTests();

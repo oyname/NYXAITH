@@ -982,6 +982,8 @@ public:
         commands.push_back({group + Translate("editor_tools.new"), [&s] { s.actions.create("NewTool"); }, false});
         commands.push_back({group + Translate("editor_tools.terrain"), [&s] { s.actions.create("TerrainEditor"); }, false});
         commands.push_back({group + Translate("editor_tools.level"), [&s] { s.actions.create("LevelEditor"); }, false});
+        commands.push_back({group + Translate("editor_tools.script_walk"), [&s] { s.actions.create("scripts/WalkController"); }, false});
+        commands.push_back({group + Translate("editor_tools.script_drive"), [&s] { s.actions.create("scripts/CarController"); }, false});
         commands.push_back({group + Translate("editor_tools.rebuild"), s.actions.rebuild, false});
     }
 

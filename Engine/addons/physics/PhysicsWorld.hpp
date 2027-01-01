@@ -32,6 +32,8 @@
 #include <memory>
 #include <vector>
 
+namespace engine::assets { class AssetRegistry; }
+
 namespace engine::physics {
 
 class IPhysicsShapeSource;   // PhysicsShapeSource.hpp
@@ -75,6 +77,9 @@ public:
     // Bodies and shapes of another addon (2D); null = none. Not owned, must
     // outlive its use; read in every Sync.
     void SetShapeSource(const IPhysicsShapeSource* source) noexcept;
+
+    // Meshes for MeshColliderComponent; null = none. Not owned, read in every Sync.
+    void SetMeshAssets(const assets::AssetRegistry* assets) noexcept;
 
     void Update(ecs::World& world, float dt);
     void Sync(ecs::World& world);
@@ -130,6 +135,17 @@ public:
     [[nodiscard]] bool IsCharacterGrounded(EntityID entity) const;
     [[nodiscard]] bool HasCharacter(EntityID entity) const noexcept;
     [[nodiscard]] size_t CharacterCount() const noexcept;
+
+    // ── Vehicle (VehicleComponent) ───────────────────────────────────────────
+    // throttle -1 (backwards) to 1, steer -1 (left) to 1 (right), brake and
+    // handbrake 0 to 1. Valid until set again, also before the first Sync.
+    // Throttle against the direction of travel brakes first.
+    bool SetVehicleInput(EntityID entity, float throttle, float steer, float brake, float handbrake);
+    // Speed along the car's own direction in m/s, negative backwards; 0 without a vehicle.
+    [[nodiscard]] float VehicleSpeed(EntityID entity) const;
+    // Wheels touching something, 0 to 4.
+    [[nodiscard]] uint32_t VehicleWheelsOnGround(EntityID entity) const;
+    [[nodiscard]] bool HasVehicle(EntityID entity) const noexcept;
 
     // Seit dem letzten Aufruf entstandene Kollisions-Events (in Reihenfolge).
     // Wird ein Koerper entfernt, gibt es fuer seine Beruehrungen ein Exit;

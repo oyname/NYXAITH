@@ -41,6 +41,11 @@ public:
     virtual bool Raycast(const math::Vec3& origin, const math::Vec3& direction, float maxDistance,
                          collision::RaycastHit& outHit, EntityID ignoreEntity) const
     { (void)origin; (void)direction; (void)maxDistance; (void)outHit; (void)ignoreEntity; return false; }
+
+    // Vehicle (VehicleComponent). Standard: no vehicles.
+    virtual bool SetVehicleInput(EntityID entity, float throttle, float steer, float brake, float handbrake)
+    { (void)entity; (void)throttle; (void)steer; (void)brake; (void)handbrake; return false; }
+    [[nodiscard]] virtual float GetVehicleSpeed(EntityID entity) const { (void)entity; return 0.f; }
 };
 
 } // namespace engine::script

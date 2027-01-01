@@ -309,6 +309,13 @@ public:
     bool Jump(float speed, EntityID entity = NULL_ENTITY);
     [[nodiscard]] bool IsGrounded(EntityID entity = NULL_ENTITY);
 
+    // Car (VehicleComponent): throttle -1 (backwards) to 1, steer -1 (left) to
+    // 1 (right), brake and handbrake 0 to 1. Valid until the next call. Throttle
+    // against the direction of travel brakes first. Speed in m/s, negative backwards.
+    bool SetVehicleInput(float throttle, float steer, float brake = 0.f, float handbrake = 0.f,
+                         EntityID entity = NULL_ENTITY);
+    [[nodiscard]] float GetVehicleSpeed(EntityID entity = NULL_ENTITY);
+
     // ── Audio ────────────────────────────────────────────────────────────────
     // PlayAudio/StopAudio wirken auf die AudioSourceComponent der Entity.
     // One-Shots spielen eine Datei einmal ab (Pfad relativ zum Asset-Root),

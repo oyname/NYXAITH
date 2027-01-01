@@ -199,6 +199,18 @@ bool IScriptContext::IsGrounded(EntityID entity)
     return physics && physics->IsCharacterGrounded(Resolve(entity));
 }
 
+bool IScriptContext::SetVehicleInput(float throttle, float steer, float brake, float handbrake, EntityID entity)
+{
+    IPhysicsService* physics = GetPhysics();
+    return physics && physics->SetVehicleInput(Resolve(entity), throttle, steer, brake, handbrake);
+}
+
+float IScriptContext::GetVehicleSpeed(EntityID entity)
+{
+    IPhysicsService* physics = GetPhysics();
+    return physics ? physics->GetVehicleSpeed(Resolve(entity)) : 0.f;
+}
+
 // ── Audio ────────────────────────────────────────────────────────────────────
 
 bool IScriptContext::PlayAudio(EntityID entity)

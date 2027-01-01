@@ -8,6 +8,7 @@
 #include "addons/physics/PhysicsSerialization.hpp"
 #include "addons/physics/PhysicsWorld.hpp"
 #include "addons/mesh_renderer/MeshRendererComponents.hpp"
+#include "assets/AssetRegistry.hpp"
 #include "core/FixedTimestep.hpp"
 #include "ecs/Components.hpp"
 #include "ecs/World.hpp"
@@ -25,6 +26,7 @@ ecs::ComponentMetaRegistry MakePhysicsRegistry()
 {
     ecs::ComponentMetaRegistry reg;
     RegisterCoreComponents(reg);
+    RegisterMeshRendererComponents(reg);
     RegisterPhysicsComponents(reg);
     return reg;
 }
@@ -873,6 +875,199 @@ void TestSyncCacheFollowsChanges(test::TestContext& ctx)
     CHECK(ctx, !physics.HasBody(wall));
 }
 
+// Square grid of 1 m cells like the terrain editor makes, y = height(x, z).
+template<typename Height>
+std::unique_ptr<assets::MeshAsset> MakeTerrain(int cells, Height&& height)
+{
+    auto mesh = std::make_unique<assets::MeshAsset>();
+    assets::SubMeshData& sub = mesh->submeshes.emplace_back();
+    const int side = cells + 1;
+    for (int z = 0; z < side; ++z)
+        for (int x = 0; x < side; ++x)
+        {
+            const float px = static_cast<float>(x) - cells * 0.5f, pz = static_cast<float>(z) - cells * 0.5f;
+            sub.positions.insert(sub.positions.end(), { px, height(px, pz), pz });
+        }
+    for (int z = 0; z < cells; ++z)
+        for (int x = 0; x < cells; ++x)
+        {
+            const auto a = static_cast<uint32_t>(z * side + x), b = a + static_cast<uint32_t>(side);
+            sub.indices.insert(sub.indices.end(), { a, b, a + 1u, a + 1u, b, b + 1u });
+        }
+    return mesh;
+}
+
+EntityID SpawnTerrain(ecs::World& world, MeshHandle mesh)
+{
+    const EntityID e = world.CreateEntity();
+    world.Add<TransformComponent>(e);
+    world.Add<MeshComponent>(e, MeshComponent{ mesh });
+    world.Add<MeshColliderComponent>(e);
+    return e;
+}
+
+void TestMeshColliderCarriesBodiesAndFigures(test::TestContext& ctx)
+{
+    auto reg = MakePhysicsRegistry();
+    ecs::World world(reg);
+    assets::AssetRegistry assets;
+    // A slope of about 27 degrees along x.
+    const MeshHandle mesh = assets.GetOrAddMesh("Terrain/t.kmesh", MakeTerrain(40, [](float x, float) { return x * 0.5f; }));
+    const EntityID terrain = SpawnTerrain(world, mesh);
+    const EntityID figure = world.CreateEntity();
+    world.Add<TransformComponent>(figure).localPosition = { -5.f, 2.f, 0.f };
+    world.Add<CharacterControllerComponent>(figure);
+
+    PhysicsWorld physics;
+    physics.Initialize();
+    physics.Sync(world);
+    CHECK_EQ(ctx, physics.BodyCount(), size_t{0});   // no meshes given
+    physics.SetMeshAssets(&assets);
+    Simulate(physics, world, 2.f);
+    CHECK(ctx, physics.HasBody(terrain));
+    CHECK(ctx, physics.IsCharacterGrounded(figure));
+    CHECK(ctx, std::fabs(world.Get<TransformComponent>(figure)->localPosition.y + 2.5f) < 0.15f);
+    physics.SetCharacterMove(figure, { 3.f, 0.f, 0.f });
+    Simulate(physics, world, 2.f);
+    const math::Vec3 up = world.Get<TransformComponent>(figure)->localPosition;
+    CHECK(ctx, up.x > -1.f);                               // walked up the hill
+    CHECK(ctx, std::fabs(up.y - up.x * 0.5f) < 0.2f);      // and stayed on it
+
+    collision::RaycastHit hit;
+    CHECK(ctx, physics.Raycast({ 10.3f, 30.f, 3.3f }, { 0.f, -1.f, 0.f }, 100.f, hit, figure));
+    CHECK(ctx, std::fabs(hit.position.y - 5.15f) < 0.01f);
+    CHECK_EQ(ctx, hit.entity.value, terrain.value);
+
+    // The brush changed the mesh: new shape.
+    assets::MeshAsset* asset = assets.meshes.Get(mesh);
+    for (size_t i = 1u; i < asset->submeshes[0].positions.size(); i += 3u)
+        asset->submeshes[0].positions[i] = 4.f;
+    ++asset->geometryRevision;
+    physics.Sync(world);
+    CHECK(ctx, physics.Raycast({ 10.3f, 30.f, 3.3f }, { 0.f, -1.f, 0.f }, 100.f, hit, figure));
+    CHECK(ctx, std::fabs(hit.position.y - 4.f) < 0.01f);
+
+    // Moved and scaled like the picture of it.
+    world.Get<TransformComponent>(terrain)->localPosition = { 0.f, 1.f, 0.f };
+    world.Get<TransformComponent>(terrain)->localScale = { 1.f, 2.f, 1.f };
+    physics.Sync(world);
+    CHECK(ctx, physics.Raycast({ 10.3f, 30.f, 3.3f }, { 0.f, -1.f, 0.f }, 100.f, hit, figure));
+    CHECK(ctx, std::fabs(hit.position.y - 9.f) < 0.01f);
+
+    // No mass from triangles: ignored on a dynamic body, fine on a kinematic one.
+    world.Add<RigidBodyComponent>(terrain);
+    physics.Sync(world);
+    CHECK(ctx, !physics.HasBody(terrain));
+    world.Get<RigidBodyComponent>(terrain)->type = RigidBodyType::Kinematic;
+    physics.Sync(world);
+    CHECK(ctx, physics.HasBody(terrain));
+    world.Get<MeshColliderComponent>(terrain)->enabled = false;
+    physics.Sync(world);
+    CHECK(ctx, !physics.HasBody(terrain));
+}
+
+void TestVehicleDrivesOverTerrain(test::TestContext& ctx)
+{
+    auto reg = MakePhysicsRegistry();
+    ecs::World world(reg);
+    assets::AssetRegistry assets;
+    const auto height = [](float x, float z) { return 0.4f * std::sin(x * 0.2f) * std::cos(z * 0.2f); };
+    SpawnTerrain(world, assets.GetOrAddMesh("Terrain/t.kmesh", MakeTerrain(200, height)));
+
+    const EntityID car = world.CreateEntity();
+    world.Add<TransformComponent>(car).localPosition = { 0.f, 0.6f, 0.f };
+    ColliderShape body;
+    body.centerOffset = { 0.f, 0.8f, 0.f };
+    body.halfExtents = { 0.85f, 0.4f, 1.9f };
+    world.Add<ColliderComponent>(car).shapes.push_back(body);
+    world.Add<RigidBodyComponent>(car).mass = 1200.f;
+    world.Add<VehicleComponent>(car);
+    // One wheel object, lying like a cylinder mesh (axis X): it must keep that turn.
+    const EntityID wheel = world.CreateEntity();
+    world.Add<NameComponent>(wheel).name = "Wheel_FL";
+    world.Add<TransformComponent>(wheel).localPosition = { -0.8f, 0.35f, -1.3f };
+    world.Get<TransformComponent>(wheel)->localRotation = math::Quat::FromAxisAngleDeg({ 0.f, 0.f, 1.f }, 90.f);
+    world.Add<ParentComponent>(wheel, ParentComponent{ car });
+    world.Add<ChildrenComponent>(car).children.push_back(wheel);
+
+    PhysicsWorld physics;
+    physics.Initialize();
+    physics.SetMeshAssets(&assets);
+    Simulate(physics, world, 3.f);
+    const auto position = [&] { return world.Get<TransformComponent>(car)->localPosition; };
+    CHECK(ctx, physics.HasVehicle(car));
+    CHECK_EQ(ctx, physics.VehicleWheelsOnGround(car), 4u);
+    CHECK(ctx, std::fabs(physics.VehicleSpeed(car)) < 0.5f);
+    CHECK(ctx, std::fabs(position().y) < 0.35f);                 // wheel centre about a radius above the ground
+    const math::Vec3 rest = world.Get<TransformComponent>(wheel)->localPosition;
+    CHECK(ctx, std::fabs(rest.y - 0.35f) < 0.12f);               // wheels rest where the scene put them
+
+    const float startZ = position().z;
+    CHECK(ctx, physics.SetVehicleInput(car, 1.f, 0.f, 0.f, 0.f));
+    Simulate(physics, world, 4.f);
+    CHECK(ctx, position().z < startZ - 10.f);                    // forward is -Z
+    CHECK(ctx, physics.VehicleSpeed(car) > 5.f);
+    const math::Vec3 axle = world.Get<TransformComponent>(wheel)->localRotation.Rotate({ 0.f, 1.f, 0.f });
+    CHECK(ctx, std::fabs(axle.x) > 0.95f);                       // spins about its axle
+
+    const float straightX = position().x;
+    physics.SetVehicleInput(car, 0.4f, 0.5f, 0.f, 0.f);
+    Simulate(physics, world, 1.5f);
+    CHECK(ctx, position().x > straightX + 0.5f);                 // right is +X
+
+    physics.SetVehicleInput(car, 0.f, 0.f, 1.f, 0.f);
+    Simulate(physics, world, 4.f);
+    CHECK(ctx, std::fabs(physics.VehicleSpeed(car)) < 0.3f);
+    physics.SetVehicleInput(car, -1.f, 0.f, 0.f, 0.f);
+    Simulate(physics, world, 3.f);
+    CHECK(ctx, physics.VehicleSpeed(car) < -2.f);
+
+    // Changing a setting rebuilds the car without moving the rest pose of its wheels.
+    world.Get<VehicleComponent>(car)->drive = VehicleDrive::All;
+    physics.SetVehicleInput(car, 0.f, 0.f, 1.f, 0.f);
+    Simulate(physics, world, 4.f);
+    CHECK(ctx, physics.HasVehicle(car));
+    CHECK(ctx, std::fabs(world.Get<TransformComponent>(wheel)->localPosition.z + 1.3f) < 0.05f);
+
+    world.DestroyEntity(car);
+    physics.Sync(world);
+    CHECK(ctx, !physics.HasVehicle(car));
+    Simulate(physics, world, 0.1f);
+    physics.Reset();
+}
+
+void TestTerrainComponentsRoundtrip(test::TestContext& ctx)
+{
+    auto reg = MakePhysicsRegistry();
+    ecs::World world(reg);
+    const EntityID e = world.CreateEntity();
+    MeshColliderComponent collider;
+    collider.friction = 1.25f;
+    collider.enabled = false;
+    VehicleComponent car;
+    car.drive = VehicleDrive::All;
+    car.engineTorque = 321.f;
+    car.maxTiltDeg = 180.f;
+    car.wheelRearRight = "Rad \"HR\"";
+    world.Add<MeshColliderComponent>(e, collider);
+    world.Add<VehicleComponent>(e, car);
+
+    serialization::SceneSerializer serializer(world);
+    serializer.RegisterDefaultHandlers();
+    RegisterPhysicsSerializationHandlers(serializer);
+    const std::string json = serializer.SerializeToJson("terrain");
+    ecs::World loaded(reg);
+    serialization::SceneDeserializer deserializer(loaded);
+    deserializer.RegisterDefaultHandlers();
+    RegisterPhysicsDeserializationHandlers(deserializer);
+    CHECK(ctx, deserializer.DeserializeFromJson(json).success);
+    bool found = false;
+    loaded.View<MeshColliderComponent, VehicleComponent>([&](EntityID, const MeshColliderComponent& c, const VehicleComponent& v) {
+        found = c == collider && v == car;
+    });
+    CHECK(ctx, found);
+}
+
 } // namespace
 
 int RunPhysicsTests()
@@ -900,6 +1095,9 @@ int RunPhysicsTests()
         .Add("Rotation keeps interpolated pos", TestRotationChangeKeepsPhysicsPositionWhenInterpolated)
         .Add("Rotation every frame stays smooth", TestRotationEveryFrameKeepsSmoothInterpolation)
         .Add("Kinematic spread over steps",    TestKinematicTargetSpreadOverFrameSteps)
-        .Add("Serialization roundtrip",        TestSerializationRoundtrip);
+        .Add("Serialization roundtrip",        TestSerializationRoundtrip)
+        .Add("Mesh collider carries bodies",   TestMeshColliderCarriesBodiesAndFigures)
+        .Add("Vehicle drives over terrain",    TestVehicleDrivesOverTerrain)
+        .Add("Terrain components roundtrip",   TestTerrainComponentsRoundtrip);
     return suite.Run();
 }
