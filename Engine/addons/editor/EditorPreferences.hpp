@@ -44,6 +44,9 @@ struct EditorPreferences
     int presentMode = 1;
     // Tile size in the asset browser (Ctrl + mouse wheel).
     float assetIconScale = 1.f;
+    // Order in the asset browser, see AssetSort.
+    int assetSort = 0;
+    bool assetSortDescending = false;
     int backupMinutes = 0;
     // Material and animation editor write every change at once. Off: only the
     // Save button writes, and leaving unsaved changes asks first.

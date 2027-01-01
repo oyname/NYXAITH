@@ -11,6 +11,7 @@
 #include "addons/editor/EditorCommands.hpp"
 #include "addons/editor/EditorFileHistory.hpp"
 #include "addons/editor/EditorPreferences.hpp"
+#include "addons/editor/ProjectList.hpp"
 #include "addons/editor/EditorTheme.hpp"
 #include "addons/editor/EditorSerialization.hpp"
 #include "addons/editor/EditorAssetBrowser.hpp"
@@ -1429,6 +1430,10 @@ static void TestCameraActions(test::TestContext& ctx)
     auto editor = CreateEditorContext(world, materials, registry, state);
     const auto one = CreateCameraEntity(editor);
     const auto two = CreateCameraEntity(editor);
+    CHECK(ctx, world.Get<CameraComponent>(one)->backgroundMode == BackgroundMode::Skybox);
+    state.viewport2D = true;
+    CHECK(ctx, world.Get<CameraComponent>(CreateCameraEntity(editor))->backgroundMode == BackgroundMode::ClearColor);
+    state.viewport2D = false;
     auto actions = EditorActions(editor);
     ClearEditorHistory(state);
     world.Get<CameraComponent>(one)->isMainCamera = true;
@@ -3088,6 +3093,363 @@ static void TestAssetFolderTileNavigation(test::TestContext& ctx)
     ImGui::DestroyContext(gui); ImGui::SetCurrentContext(previous);
 }
 
+static void TestCreateProjectFolderSuggestion(test::TestContext& ctx)
+{
+    const auto root = std::filesystem::absolute("out/create-project-folder");
+    std::filesystem::create_directories(root / "Install/Engine/editor");
+    std::filesystem::create_directories(root / "Install/Examples/addons");
+    std::filesystem::create_directories(root / "Mine");
+    auto meta = CreateEditorCommandsRegistry();
+    World world(meta);
+    MaterialSystem materials;
+    assets::AssetRegistry registry;
+    EditorState state;
+    auto editor = CreateEditorContext(world, materials, registry, state);
+    editor.engineEditorDir = PathToUtf8(root / "Install/Engine/editor");
+    editor.projectsRootDirectory = PathToUtf8(root / "NYXAITH Projects");
+    std::string chosen;
+    editor.createProject = [&](const std::string&, const std::string& folder, auto, const std::string&) {
+        chosen = folder;
+        return true;
+    };
+    auto* previous = ImGui::GetCurrentContext();
+    auto* gui = ImGui::CreateContext();
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = {1280.f, 900.f};
+    unsigned char* pixels;
+    int width, height;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+    const auto frame = [&] {
+        ImGui::NewFrame();
+        DrawEditorPanels(editor);
+        ImGui::Render();
+    };
+    const auto create = [&](const std::filesystem::path& listed) {
+        chosen.clear();
+        std::snprintf(state.projectParentDirBuffer.data(), state.projectParentDirBuffer.size(), "%s",
+                      PathToUtf8(listed).c_str());
+        state.createProjectDialogOpen = true;
+        for (int i = 0; i < 3; ++i)
+            frame();
+        CHECK(ctx, !gui->OpenPopupStack.empty() && gui->OpenPopupStack.back().Window);
+        if (!gui->OpenPopupStack.empty() && gui->OpenPopupStack.back().Window)
+            ImGui::ActivateItemByID(gui->OpenPopupStack.back().Window->GetID("##CreateProject"));
+        for (int i = 0; i < 3; ++i)
+            frame();
+        return chosen;
+    };
+    CHECK_EQ(ctx, create(root / "Install/Examples"), editor.projectsRootDirectory);
+    CHECK_EQ(ctx, create(root / "Mine"), PathToUtf8(root / "Mine"));
+    ImGui::DestroyContext(gui);
+    ImGui::SetCurrentContext(previous);
+}
+
+static void TestStartScreenRecentProjects(test::TestContext& ctx)
+{
+    const auto root = std::filesystem::absolute("out/start-screen-recent");
+    std::filesystem::create_directories(root / "Empty list");
+    for (const char* name : {"Elsewhere/Mine", "Listed/Other"})
+    {
+        std::filesystem::create_directories(root / name);
+        std::ofstream(root / name / "krom-project.json") << "{\"name\":\"x\"}";
+    }
+    auto meta = CreateEditorCommandsRegistry();
+    World world(meta);
+    MaterialSystem materials;
+    assets::AssetRegistry registry;
+    EditorState state;
+    auto editor = CreateEditorContext(world, materials, registry, state);
+    AddRecentProject(state.recentProjects, PathToUtf8(root / "Gone/krom-project.json"));
+    AddRecentProject(state.recentProjects, PathToUtf8(root / "Elsewhere/Mine/krom-project.json"));
+    AddRecentProject(state.recentProjects, PathToUtf8(root / "Elsewhere/Mine/krom-project.json"));
+    CHECK_EQ(ctx, state.recentProjects.size(), size_t{2});
+
+    auto* previous = ImGui::GetCurrentContext();
+    auto* gui = ImGui::CreateContext();
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = {1060.f, 620.f};
+    unsigned char* pixels;
+    int width, height;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+    const auto rows = [&](const std::filesystem::path& folder) {
+        std::snprintf(state.projectParentDirBuffer.data(), state.projectParentDirBuffer.size(), "%s",
+                      PathToUtf8(folder).c_str());
+        for (int i = 0; i < 2; ++i)
+        {
+            ImGui::NewFrame();
+            DrawEditorPanels(editor);
+            ImGui::Render();
+        }
+        float content = 0.f;
+        for (auto* window : gui->Windows)
+            if (std::strstr(window->Name, "##StartProjectList"))
+                content = window->DC.CursorMaxPos.y - window->DC.CursorStartPos.y;
+        const float scale = std::min(1060.f / 1272.f, 620.f / 744.f);
+        return static_cast<int>(content / (80.f * scale));
+    };
+    CHECK_EQ(ctx, rows(root / "Empty list"), 1);     // the recent project, not the deleted one
+    CHECK_EQ(ctx, rows(root / "Elsewhere"), 1);      // listed once
+    CHECK_EQ(ctx, rows(root / "Listed"), 2);
+    CHECK_EQ(ctx, rows(root / "missing folder"), 1);
+#ifdef __linux__
+    const char* oldData = std::getenv("XDG_DATA_HOME");
+    const std::string savedData = oldData ? oldData : "";
+    const auto data = root / "data";
+    std::filesystem::remove_all(data);
+    setenv("XDG_DATA_HOME", PathToUtf8(data).c_str(), 1);
+    int saves = 0;
+    editor.saveRecentProjects = [&] { ++saves; };
+    const auto project = root / "Elsewhere/Mine";
+    const auto click = [&](bool confirm) {
+        ImGuiWindow* list = nullptr;
+        for (auto* window : gui->Windows)
+            if (std::strstr(window->Name, "##StartProjectList")) list = window;
+        CHECK(ctx, list != nullptr);
+        if (!list) return;
+        const std::string file = PathToUtf8(project / "krom-project.json");
+        const ImGuiID row = ImHashStr(file.c_str(), 0, list->ID);
+        ImGui::ActivateItemByID(ImHashStr("##delete_project", 0, row));
+        rows(root / "Empty list");
+        rows(root / "Empty list");
+        CHECK(ctx, !gui->OpenPopupStack.empty() && gui->OpenPopupStack.back().Window);
+        CHECK(ctx, std::filesystem::exists(project)); // only asked so far
+        if (gui->OpenPopupStack.empty() || !gui->OpenPopupStack.back().Window) return;
+        auto* dialog = gui->OpenPopupStack.back().Window;
+        ImGui::ActivateItemByID(dialog->GetID(confirm ? "###start.move_to_trash" : "###common.cancel"));
+        rows(root / "Empty list");
+    };
+    CHECK_EQ(ctx, rows(root / "Empty list"), 1);
+    click(false);
+    CHECK(ctx, gui->OpenPopupStack.empty());
+    CHECK(ctx, std::filesystem::exists(project));
+    // Projects that belong to the engine have no delete button.
+    editor.engineEditorDir = PathToUtf8(root / "Elsewhere/Mine/Engine/editor");
+    std::filesystem::create_directories(root / "Elsewhere/Mine/Engine/editor");
+    rows(root / "Empty list");
+    for (auto* window : gui->Windows)
+        if (std::strstr(window->Name, "##StartProjectList"))
+            ImGui::ActivateItemByID(ImHashStr("##delete_project", 0,
+                ImHashStr(PathToUtf8(project / "krom-project.json").c_str(), 0, window->ID)));
+    rows(root / "Empty list");
+    CHECK(ctx, gui->OpenPopupStack.empty());
+    editor.engineEditorDir.clear();
+    CHECK_EQ(ctx, saves, 0);
+    click(true);
+    CHECK(ctx, !std::filesystem::exists(project));
+    CHECK(ctx, std::filesystem::is_regular_file(data / "Trash/files/Mine/krom-project.json"));
+    std::ifstream note(data / "Trash/info/Mine.trashinfo");
+    const std::string noteText((std::istreambuf_iterator<char>(note)), {});
+    CHECK(ctx, noteText.find("/Elsewhere/Mine\nDeletionDate=") != std::string::npos);
+    CHECK_EQ(ctx, saves, 1);
+    CHECK_EQ(ctx, rows(root / "Empty list"), 0);
+    if (oldData) setenv("XDG_DATA_HOME", savedData.c_str(), 1);
+    else unsetenv("XDG_DATA_HOME");
+#endif
+    ImGui::DestroyContext(gui);
+    ImGui::SetCurrentContext(previous);
+}
+
+static void TestAssetSortOrder(test::TestContext& ctx)
+{
+    const auto root = std::filesystem::absolute("out/asset-sort/" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(root);
+    const auto now = std::filesystem::file_time_type::clock::now();
+    const auto file = [&](const char* name, size_t size, int ageMinutes) {
+        std::ofstream(root / name, std::ios::binary) << std::string(size, 'x');
+        std::filesystem::last_write_time(root / name, now - std::chrono::minutes(ageMinutes));
+    };
+    file("rock10.wav", 5, 1);
+    file("Rock2.wav", 50, 3);
+    file("apple.wav", 20, 2);
+    file("Zebra.wav", 1, 4);
+
+    auto meta = CreateEditorCommandsRegistry();
+    World world(meta);
+    MaterialSystem materials;
+    assets::AssetRegistry registry;
+    EditorState state;
+    auto editor = CreateEditorContext(world, materials, registry, state);
+    AssetBrowserState browser;
+    browser.initialized = browser.sortLoaded = true;
+    browser.currentDir = root;
+    auto* previous = ImGui::GetCurrentContext();
+    auto* gui = ImGui::CreateContext();
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = {800.f, 500.f};
+    unsigned char* pixels;
+    int width, height;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+    const auto order = [&](AssetSort sort, bool descending) {
+        browser.sort = sort;
+        browser.sortDescending = descending;
+        browser.listedDir.clear();
+        ImGui::NewFrame();
+        DrawAssetBrowser(editor, browser);
+        ImGui::Render();
+        std::string names;
+        for (const auto& entry : browser.listedEntries)
+            names += PathToUtf8(entry.path().stem()) + " ";
+        return names;
+    };
+    CHECK_EQ(ctx, order(AssetSort::Name, false), std::string("apple Rock2 rock10 Zebra "));
+    CHECK_EQ(ctx, order(AssetSort::Name, true), std::string("Zebra rock10 Rock2 apple "));
+    CHECK_EQ(ctx, order(AssetSort::Modified, true), std::string("rock10 apple Rock2 Zebra "));
+    CHECK_EQ(ctx, order(AssetSort::Modified, false), std::string("Zebra Rock2 apple rock10 "));
+    CHECK_EQ(ctx, order(AssetSort::Size, true), std::string("Rock2 apple rock10 Zebra "));
+    ImGui::DestroyContext(gui);
+    ImGui::SetCurrentContext(previous);
+}
+
+static void TestAssetFolderImport(test::TestContext& ctx)
+{
+    namespace fs = std::filesystem;
+    const auto root = fs::absolute("out/asset-folder-import/" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto source = root / "outside" / "Car v1.2";
+    const auto assets = root / "Assets";
+    fs::create_directories(source / "textures");
+    fs::create_directories(source / ".git");
+    fs::create_directories(assets);
+    for (const char* name : {"car.gltf", "car.bin", "textures/paint.png", "notes.docx", ".git/x.png"})
+        std::ofstream(source / name) << name;
+
+    auto meta = CreateEditorCommandsRegistry();
+    World world(meta);
+    MaterialSystem materials;
+    assets::AssetRegistry registry;
+    EditorState state;
+    auto editor = CreateEditorContext(world, materials, registry, state);
+    AssetBrowserState browser;
+    browser.initialized = true;
+    browser.currentDir = assets;
+
+    ImportExternalFilesToAssetBrowser(editor, browser, {source});
+    const auto copy = assets / "Car v1.2";
+    CHECK(ctx, fs::is_regular_file(copy / "car.gltf"));
+    CHECK(ctx, fs::is_regular_file(copy / "car.bin"));
+    CHECK(ctx, fs::is_regular_file(copy / "textures/paint.png"));
+    CHECK(ctx, !fs::exists(copy / "notes.docx"));
+    CHECK(ctx, !fs::exists(copy / ".git"));
+    CHECK(ctx, fs::is_regular_file(source / "car.gltf"));
+    CHECK_EQ(ctx, browser.currentDir, assets);
+    CHECK_EQ(ctx, browser.selectedPath, copy);
+
+    // Again: a second folder, the first one stays as it is.
+    ImportExternalFilesToAssetBrowser(editor, browser, {source});
+    CHECK(ctx, fs::is_regular_file(assets / "Car v1.2 (2)" / "textures/paint.png"));
+
+    // Dropping a folder that contains the open folder must end.
+    ImportExternalFilesToAssetBrowser(editor, browser, {root});
+    CHECK(ctx, fs::is_regular_file(assets / root.filename() / "outside" / "Car v1.2" / "car.gltf"));
+    CHECK(ctx, !fs::exists(assets / root.filename() / "Assets" / root.filename()));
+}
+
+// A drop goes to the window the user sees, not to the scene behind it.
+static void TestAssetDropRespectsCoveringWindow(test::TestContext& ctx)
+{
+    auto meta = CreateEditorCommandsRegistry();
+    World world(meta);
+    MaterialSystem materials;
+    assets::AssetRegistry registry;
+    EditorState state;
+    auto editor = CreateEditorContext(world, materials, registry, state);
+    editor.currentProjectName = "Asset drop test";
+    editor.gamePanelVisible = false;
+    AssetBrowserState browser;
+    browser.initialized = browser.sortLoaded = true;
+    browser.currentDir = std::filesystem::absolute("out");
+    state.assetBrowser = &browser;
+
+    auto* previous = ImGui::GetCurrentContext();
+    auto* gui = ImGui::CreateContext();
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = {1280.f, 900.f};
+    io.DeltaTime = 1.f / 60.f;
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    unsigned char* pixels;
+    int width, height;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+    enum { Alone, Floating, Tabbed };
+    int cover = Alone;
+    bool drag = false;
+    int coverDrops = 0;
+    const char* file = "missing.glb";
+    const auto frame = [&] {
+        editor.renderViewX = editor.sceneViewX;
+        editor.renderViewY = editor.sceneViewY;
+        editor.renderViewWidth = editor.sceneViewWidth;
+        editor.renderViewHeight = editor.sceneViewHeight;
+        ImGui::NewFrame();
+        if (drag && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceExtern | ImGuiDragDropFlags_SourceNoPreviewTooltip))
+        {
+            ImGui::SetDragDropPayload("KROM_MOVE_FILE", file, std::strlen(file) + 1u);
+            ImGui::EndDragDropSource();
+        }
+        if (cover != Alone)
+        {
+            if (cover == Tabbed)
+            {
+                if (!drag)
+                    ImGui::SetNextWindowFocus();
+            }
+            else
+            {
+                ImGui::SetNextWindowPos({editor.sceneViewX, editor.sceneViewY});
+                ImGui::SetNextWindowSize({editor.sceneViewWidth, editor.sceneViewHeight});
+            }
+            ImGui::Begin(cover == Tabbed ? "Tabbed cover" : "Floating cover");
+            if (cover == Tabbed && !ImGui::IsWindowDocked())
+                ImGui::DockContextQueueDock(gui, ImGui::FindWindowByName("Viewport##editor"), nullptr,
+                                            ImGui::GetCurrentWindow(), ImGuiDir_None, 0.f, false);
+            ImGui::InvisibleButton("target", ImGui::GetContentRegionAvail());
+            if (ImGui::BeginDragDropTarget())
+            {
+                if (ImGui::AcceptDragDropPayload("KROM_MOVE_FILE"))
+                    ++coverDrops;
+                ImGui::EndDragDropTarget();
+            }
+            ImGui::End();
+        }
+        DrawEditorPanels(editor);
+        ImGui::Render();
+    };
+    frame();
+    frame();
+    CHECK(ctx, editor.sceneViewVisible);
+    const auto sceneArea = [&] {
+        const auto* window = ImGui::FindWindowByName("##ViewportAssetDropTarget");
+        return window && window->Active;
+    };
+    for (int mode : {Alone, Floating, Tabbed})
+    {
+        cover = mode;
+        for (int i = 0; i < 4; ++i)
+            frame();
+        CHECK_EQ(ctx, editor.sceneViewVisible, mode != Tabbed);
+        io.AddMousePosEvent(editor.sceneViewX + editor.sceneViewWidth * 0.5f,
+                            editor.sceneViewY + editor.sceneViewHeight * 0.5f);
+        frame();
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        drag = true;
+        for (int i = 0; i < 4; ++i)
+            frame();
+        CHECK_EQ(ctx, sceneArea(), mode == Alone);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        frame();
+        drag = false;
+        frame();
+        frame();
+        CHECK_EQ(ctx, coverDrops, mode);
+    }
+    ImGui::DestroyContext(gui);
+    ImGui::SetCurrentContext(previous);
+}
+
 static void TestAssetTileSelectionFrame(test::TestContext& ctx)
 {
     const auto root = std::filesystem::absolute("out/asset-tile-selection");
@@ -3533,12 +3895,80 @@ static void TestSceneHdrPreviewAndRemove(test::TestContext& ctx)
         frame();
         CHECK(ctx, state.environmentTexturePath.empty());
         CHECK_EQ(ctx, clears, 1);
+        const auto defaultSky = window->GetID(TranslateLabel("environment.use_default_sky", "Use Default Sky##default_sky").c_str());
+        ImGui::ActivateItemByID(defaultSky);
+        frame();
+        frame();
+        CHECK_EQ(ctx, state.environmentTexturePath, std::string(kDefaultSkyPath));
+        CHECK(ctx, state.showSkyboxBackground);
+        state.environmentTexturePath.clear();
+
+        // A file from the file manager, let go over the skybox field.
+        const auto assetRoot = std::filesystem::absolute("out/skybox-file-drop");
+        std::filesystem::remove_all(assetRoot);
+        std::filesystem::create_directories(assetRoot / "Textures");
+        pipeline.SetAssetRoot(assetRoot);
+        browser.initialized = true;
+        browser.currentDir = assetRoot / "Textures";
+        std::string applied;
+        editor.setEditorEnvironment = [&](const std::string& path, float, bool, bool, float) {
+            applied = path;
+            return true;
+        };
+        state.showSkyboxBackground = false;
+        io.AddMousePosEvent(880.f, 690.f);
+        frame();
+        ImportExternalFilesToAssetBrowser(editor, browser, {hdr});
+        frame();
+        CHECK(ctx, applied.empty()); // imported only, the mouse is elsewhere
+        const auto* trashFree = ImGui::FindWindowByName(title.c_str());
+        bool taken = false;
+        for (float y = trashFree->Pos.y + 20.f; y < trashFree->Pos.y + 300.f && !taken; y += 8.f)
+        {
+            io.AddMousePosEvent(trashFree->Pos.x + 200.f, y);
+            frame();
+            taken = !applied.empty();
+        }
+        CHECK(ctx, taken);
+        CHECK_EQ(ctx, applied, "Textures/" + PathToUtf8(hdr.filename()));
+        CHECK(ctx, state.showSkyboxBackground);
         CHECK(ctx, std::filesystem::is_regular_file(hdr));
     }
     ImGui::DestroyContext(gui);
     ImGui::SetCurrentContext(previous);
     std::error_code ec;
     std::filesystem::remove(hdr, ec);
+}
+
+static void TestDefaultSkyStaging(test::TestContext& ctx)
+{
+    namespace fs = std::filesystem;
+    const auto root = fs::absolute("out/default-sky");
+    fs::remove_all(root);
+    const auto assets = root / "Assets", editor = root / "editor", staged = assets / ".krom/sky.hdr";
+    fs::create_directories(assets / "Scenes");
+    fs::create_directories(editor);
+    const auto write = [](const fs::path& file, const std::string& text) {
+        std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
+    };
+    const auto size = [](const fs::path& file) { std::error_code ec; return fs::file_size(file, ec); };
+    CHECK(ctx, SkyFile(kDefaultSkyPath, assets, editor) == editor / "sky.hdr");
+    CHECK(ctx, SkyFile("Textures/own.hdr", assets, editor) == assets / "Textures/own.hdr");
+    CHECK(ctx, IsHiddenAsset(assets / ".krom") && !IsHiddenAsset(assets / "Textures"));
+    CHECK(ctx, IsInHiddenAssetFolder(".krom/sky.hdr") && !IsInHiddenAssetFolder("Textures/sky.hdr"));
+
+    write(assets / "Scenes/a.json", R"({"environment":{"texturePath":"Textures/own.hdr"}})");
+    CHECK(ctx, StageDefaultSky(assets, editor) && !fs::exists(assets / ".krom"));
+    write(assets / "Scenes/b.json", R"({"environment":{"texturePath":".krom/sky.hdr"}})");
+    write(assets / "Scenes/b.json", NewSceneJson(true));
+    CHECK(ctx, NewSceneJson(false).find("environment") == std::string::npos);
+    CHECK(ctx, !StageDefaultSky(assets, editor)); // the editor's file is missing
+    write(editor / "sky.hdr", "one");
+    CHECK(ctx, StageDefaultSky(assets, editor) && size(staged) == 3u);
+    write(editor / "sky.hdr", "newer");
+    CHECK(ctx, StageDefaultSky(assets, editor) && size(staged) == 5u);
+    fs::remove(assets / "Scenes/b.json");
+    CHECK(ctx, StageDefaultSky(assets, editor) && !fs::exists(assets / ".krom"));
 }
 
 static void TestMaterialGraphNormalBlend(test::TestContext& ctx)
@@ -7922,6 +8352,12 @@ int RunEditorCommandTests()
 
     suite.Add("Asset folder tile navigation",TestAssetFolderTileNavigation);
     suite.Add("Asset tiles share the selection frame", TestAssetTileSelectionFrame);
+    suite.Add("New project suggests a folder that accepts it", TestCreateProjectFolderSuggestion);
+    suite.Add("Start screen lists recent projects from other folders", TestStartScreenRecentProjects);
+    suite.Add("Assets sort by name, date and size", TestAssetSortOrder);
+    suite.Add("Default sky stays out of the assets and reaches builds", TestDefaultSkyStaging);
+    suite.Add("Asset import takes whole folders", TestAssetFolderImport);
+    suite.Add("Asset drops go to the window in front of the viewport", TestAssetDropRespectsCoveringWindow);
     suite.Add("Middle mouse pans the viewport", TestViewportMiddleMousePan);
     suite.Add("Controller clip labels use the first clip of a bare animation path", TestControllerClipLabel);
     suite.Add("Inspector treats an empty controller state as neutral", TestInspectorEmptyControllerStateIsNeutral);

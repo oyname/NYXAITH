@@ -185,4 +185,12 @@ struct ShadowRequest
     return desc;
 }
 
+// The six maps of a panel cover the whole surroundings, so their texels are coarse.
+// With less bias than this, curved surfaces near the panel shadow themselves in dots.
+inline void ApplyPanelShadowBiasFloor(ShadowSettings& settings) noexcept
+{
+    settings.bias = std::max(settings.bias, 0.0003f);
+    settings.normalBias = std::max(settings.normalBias, 3.0f);
+}
+
 } // namespace engine::addons::shadow

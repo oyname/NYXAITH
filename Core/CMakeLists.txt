@@ -34,10 +34,9 @@ add_library(engine_core STATIC
     src/platform/DynamicModule.cpp
     src/platform/StdFilesystem.cpp
     src/platform/AssetPackages.cpp
-    # Nativer Datei-Dialog: Win32-Impl auf Windows, Stub (gibt "" zurueck) auf Linux/macOS.
-    # Fuer Linux: NativeFileDialog_Stub.cpp durch eine GTK- oder zenity-Implementierung ersetzen.
+    # Nativer Datei-Dialog: Win32 auf Windows, kdialog/zenity auf Linux, sonst Stub (gibt "" zurueck).
     # Fuer macOS: NativeFileDialog_Stub.cpp durch eine NSOpenPanel-Implementierung (.mm) ersetzen.
-    $<IF:$<BOOL:${WIN32}>,src/platform/NativeFileDialog_Win32.cpp,src/platform/NativeFileDialog_Stub.cpp>)
+    $<IF:$<BOOL:${WIN32}>,src/platform/NativeFileDialog_Win32.cpp,$<IF:$<STREQUAL:${CMAKE_SYSTEM_NAME},Linux>,src/platform/NativeFileDialog_Linux.cpp,src/platform/NativeFileDialog_Stub.cpp>>)
 
 if(WIN32)
     enable_language(C)

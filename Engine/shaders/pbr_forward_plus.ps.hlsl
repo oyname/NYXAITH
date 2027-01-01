@@ -637,7 +637,9 @@ float KromEvaluateLightShadow(uint shadowIndex, GpuLightData light, float type, 
             {
                 shadowSelected = true;
                 shadowViewIndexSel = viewIndex;
-                shadowPosLCS = ComputeShadowReceiverCS(positionWS, geomN, shadowViews[viewIndex].viewProj,
+                const float3 receiver = type > 2.5f
+                    ? KromPanelShadowReceiver(positionWS, geomN, light.positionWS.xyz) : positionWS;
+                shadowPosLCS = ComputeShadowReceiverCS(receiver, geomN, shadowViews[viewIndex].viewProj,
                                                        shadowMeta.z, shadowViews[viewIndex].rect);
             }
         }
@@ -813,9 +815,11 @@ float KromEvaluateLightShadow(uint shadowIndex, GpuLightData light, float type, 
                 {
                     // Stratify on the actual rotated rectangle, not a camera-facing disk.
                     float2 uv = frac(rayNoise + float(rayIndex) * float2(0.75487766f, 0.56984029f)) * 2.0f - 1.0f;
-                    // Contract around the visible part's midpoint. At zero
-                    // every ray is identical, without changing LTC radiance.
-                    uv *= panelSampleScale;
+                    // Sample a part of the visible panel (panelSampleScale of each
+                    // edge), as close to the panel's centre as the receiver plane
+                    // allows. Around the midpoint of the visible part instead, the
+                    // target jumped with the normal of every triangle, and hard
+                    // shadows got stairs along the triangles of a curved surface.
                     // Restrict the sample to the part above the receiver plane.
                     // Clip the first coordinate against the highest possible
                     // second coordinate, then clip the second for this slice.
@@ -824,9 +828,11 @@ float KromEvaluateLightShadow(uint shadowIndex, GpuLightData light, float type, 
                     float height = dot(n, emitter.c);
                     if (height + reach.x + reach.y <= 0.0f) continue;
                     float lowX = clamp(-(height + reach.y) / max(reach.x, 1e-8f), -1.0f, 1.0f);
-                    float u = lerp(lowX, 1.0f, 0.5f + 0.5f * uv.x);
+                    float halfU = 0.5f * panelSampleScale * (1.0f - lowX);
+                    float u = clamp(0.0f, lowX + halfU, 1.0f - halfU) + halfU * uv.x;
                     float lowY = clamp(-(height + reach.x * u) / max(reach.y, 1e-8f), -1.0f, 1.0f);
-                    float v = lerp(lowY, 1.0f, 0.5f + 0.5f * uv.y);
+                    float halfV = 0.5f * panelSampleScale * (1.0f - lowY);
+                    float v = clamp(0.0f, lowY + halfV, 1.0f - halfV) + halfV * uv.y;
                     originToLight = originToCentre + emitter.x * (slope.x < 0.0f ? -u : u)
                                                   + emitter.y * (slope.y < 0.0f ? -v : v);
                 }

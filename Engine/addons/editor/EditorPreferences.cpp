@@ -127,6 +127,8 @@ EditorPreferences LoadPreferences()
     result.tooltipMode = static_cast<int>(number("tooltipMode", kTooltipsAlways, 0, kTooltipModeCount - 1));
     result.presentMode = static_cast<int>(number("presentMode", 1, 0, engine::platform::kPresentModeCount - 1));
     result.assetIconScale = static_cast<float>(number("assetIconScale", 1, kAssetIconScaleMin, kAssetIconScaleMax));
+    result.assetSort = static_cast<int>(number("assetSort", 0, 0, 2));
+    result.assetSortDescending = flag("assetSortDescending");
     result.backupMinutes = static_cast<int>(number("backupMinutes", 0, 0, 120));
     if (const auto* value = root.Get("autoSaveEditors"); value && value->IsBool())
         result.autoSaveEditors = value->AsBool();
@@ -216,6 +218,8 @@ bool SaveEditorPreferences(const EditorPreferences& preferences)
     out.WriteInt("tooltipMode", preferences.tooltipMode);
     out.WriteInt("presentMode", preferences.presentMode);
     out.WriteFloat("assetIconScale", preferences.assetIconScale);
+    out.WriteInt("assetSort", preferences.assetSort);
+    out.WriteBool("assetSortDescending", preferences.assetSortDescending);
     out.WriteInt("backupMinutes", preferences.backupMinutes);
     out.WriteBool("autoSaveEditors", preferences.autoSaveEditors);
     out.WriteBool("mcpServer", sessionMcp.active ? sessionMcp.server : preferences.mcpServer);

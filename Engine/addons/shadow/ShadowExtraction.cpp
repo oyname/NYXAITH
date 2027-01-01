@@ -913,6 +913,8 @@ void ExtractShadow(const renderer::SceneExtractionContext& context,
             request.settings.lightSize = std::max({lightComponent->areaWidth, lightComponent->areaHeight, 0.01f});
             if (request.technique == ShadowTechnique::RayTraced)
                 request.settings.lightSize *= std::clamp(lightComponent->areaShadowScale, 0.f, 1.f);
+            else
+                ApplyPanelShadowBiasFloor(request.settings);
         }
         if (config.quality)
         {

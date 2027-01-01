@@ -589,6 +589,11 @@ static void TestPrefabModelPlacementRoots(test::TestContext& ctx)
 {
     const auto models = std::filesystem::path(__FILE__).parent_path().parent_path() /
         "../Examples/projects" / "DemoProject" / "Assets" / "Models";
+    if (!std::filesystem::exists(models / "laterne.glb") || !std::filesystem::exists(models / "mask2.glb"))
+    {
+        ctx.Skip("DemoProject models are not part of the source distribution");
+        return;
+    }
     addons::gltf::GltfImporter importer;
     assets::AssetRegistry registry;
     PrefabBuildOptions options;

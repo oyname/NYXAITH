@@ -36,6 +36,15 @@ void Context::Error(const char *reason, wgpu::StringView message)
         const button=document.createElement('button');
         button.textContent='Neu starten';
         button.onclick=()=>location.reload();
+        // Chrome on Linux has no WebGPU adapter until one of these flags is on.
+        if (p.textContent.startsWith('Adapter')) {
+            const german = navigator.language.startsWith('de');
+            let hint = german ? 'Dieser Browser gibt WebGPU nicht frei.' : 'WebGPU is not enabled in this browser.';
+            if (navigator.userAgent.includes('Chrome'))
+                hint += german ? ' In Chrome chrome://flags/#enable-vulkan auf Enabled stellen und Chrome neu starten.'
+                               : ' In Chrome set chrome://flags/#enable-vulkan to Enabled and restart Chrome.';
+            p.textContent = hint + String.fromCharCode(10,10) + p.textContent;
+        }
         p.append(' ',button);
         document.getElementById('status').textContent=String();
         document.body.prepend(p);

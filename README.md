@@ -1,10 +1,23 @@
-# NYXAITH-Editor
+# NYXAITH 3D Engine
 
 **Version 0.9.0 · In development**
 
-NYXAITH-Editor is a C++20 development environment for 2D and 3D games. Create a scene, attach C++ scripts and test it in the game view. The engine stores objects and their components in an entity component system (ECS). Its render graph tracks how passes share resources across native DirectX 11, DirectX 12 and Vulkan backends.
+NYXAITH is an open-source C++ game engine with a full editor and real-time global illumination powered by Split Radiance Cascades. No baking. No ray tracing hardware. Runs on DirectX 11/12 and Vulkan.
+
+It is a C++20 development environment for 2D and 3D games. You can work with it in two ways:
+
+- **With the editor:** create a scene, attach C++ scripts and test it in the game view.
+- **In C++ only:** write the whole game in code through the `Krom::` wrapper. The editor is optional.
+
+The engine stores objects and their components in an entity component system (ECS). Its render graph tracks how passes share resources across native DirectX 11, DirectX 12 and Vulkan backends.
 
 [Editor guide](Engine/README.md) · [SDK](Engine/doc/SDK_DISTRIBUTION.md) · [Third-party libraries](#third-party-libraries) · [License](#license)
+
+## Global illumination
+
+Indirect light follows moving lights and objects while the game runs. Compute shaders trace the rays, so the graphics card needs no ray tracing cores. Split Radiance Cascades is the default method.
+
+GI is off in new projects. Turn it on in the project settings under **Rendering → Global illumination (GI)**.
 
 ## Editor overview
 
@@ -19,8 +32,42 @@ NYXAITH-Editor is a C++20 development environment for 2D and 3D games. Create a 
 
 This source distribution includes the engine, editor, SDK build tools and developer add-ons.
 It omits example projects and media. Start with an empty project and import your own assets.
-The editor has no bundled sky, logo, bitmap icons or 3D gizmo models in this build.
-Use the Components panel to edit transforms. FXAA replaces SMAA when lookup data is absent.
+The icons, gizmo models and default sky of the editor are in `Engine/editor/`.
+
+## Use the engine from C++
+
+The wrapper in [`krom.h`](Engine/include/krom.h) opens the window, creates the scene and runs the main loop. `KROM` remains the internal name of the engine.
+
+```cpp
+#include "krom.h"
+
+int main()
+{
+    Krom::SetAssetRoot("assets");   // required, even without your own assets
+    if (!Krom::Graphics(Krom::Renderer::Vulkan, 1280, 720, "My game"))
+        return 1;
+
+    Krom::CreateCamera("Camera", {0.f, 0.f, 4.f}, 60.f, true);
+    LPENTITY light = Krom::CreateDirectionalLight();
+    Krom::SetRotationEulerDeg(light, -45.f, -30.f, 0.f);
+
+    LPENTITY triangle = Krom::CreateMesh("Triangle");
+    LPSURFACE surface = Krom::CreateSurface(triangle);
+    const int a = Krom::AddVertex(surface,  0.f,  1.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 1.f);
+    const int b = Krom::AddVertex(surface, -1.f, -1.f, 0.f, 0.f,  1.f, 0.f, 0.f, 1.f);
+    const int c = Krom::AddVertex(surface,  1.f, -1.f, 0.f, 1.f,  1.f, 0.f, 0.f, 1.f);
+    Krom::AddTriangle(surface, a, b, c);
+    Krom::SetPBR(triangle, Krom::PBR{.color = Krom::Color(1.f, 0.4f, 0.1f)});
+
+    return Krom::Run([](float)
+    {
+        if (Krom::KeyHit(Krom::Key::Escape))
+            Krom::Quit();
+    });
+}
+```
+
+Link the program to `engine_krom_wrapper_win32` on Windows or `engine_krom_wrapper_glfw` on Linux, add the graphics backend with `krom_link_self_registering_addon(<target> engine_vulkan)` and stage the engine shaders with `krom_copy_assets(<target>)`. Start the program from its output folder, because it loads the shaders from there. The [API overview](Engine/doc/KROM_ENGINE_API_OVERVIEW.md) and [API reference](Engine/doc/KROM_ENGINE_API_REFERENCE.md) describe the functions.
 
 ## Build and run on Windows
 
@@ -41,6 +88,10 @@ Build one backend at a time. The scripts use up to four jobs and run tests seria
 Choose **New Project** and **Empty project**. Pick a name and a folder outside the source tree.
 Use **Open Project** to load an existing project. Change the interface language in the launcher or in **Edit → Editor Settings → General**.
 
+## Run a game in the browser
+
+The WebGPU export (beta) needs extra tools. Install them once from the repository root with `bash Engine/tools/setup_webgpu.sh` on Linux or `Engine/tools/setup_webgpu.ps1` on Windows. They use about 1.2 GB. Then choose **Project → Test Scene in Browser (WebGPU Beta)**. See the [WebGPU guide](Engine/doc/WEBGPU.md).
+
 ## Source layout
 
 | Directory | Contents |
@@ -56,7 +107,19 @@ Existing project, CMake and executable identifiers retain their original spellin
 
 ## Other platforms
 
-Linux uses `sh build-linux.sh` with C++20, CMake, Ninja, GLFW, Vulkan and shader tools. macOS uses `sh build-macos.sh` with Vulkan and MoltenVK. Both paths require validation on their target systems. The packaged SDK targets Windows x64 Release.
+Linux uses `sh build-linux.sh` with C++20, CMake, Ninja, GLFW, Vulkan and shader tools. The Vulkan headers must be version 1.3.226 or newer. Ubuntu 22.04 ships 1.3.204. Download newer [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) and pass their location:
+
+```sh
+sh build-linux.sh -DVulkan_INCLUDE_DIR=/path/to/Vulkan-Headers/include
+```
+
+Start the editor with `sh Editor.sh`. The built program is `build/editor-linux/bin/krom_editor_vulkan`.
+
+The editor opens the file dialogs of the desktop through `kdialog` or `zenity`. Without them you type paths by hand.
+
+The `krom_tests` target needs DXC in `PATH`. Tests that depend on omitted media report `SKIP`.
+
+macOS uses `sh build-macos.sh` with Vulkan and MoltenVK. Both paths require validation on their target systems. The packaged SDK targets Windows x64 Release.
 
 ## Third-party libraries
 

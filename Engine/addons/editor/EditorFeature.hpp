@@ -12,6 +12,7 @@
 #include "core/Types.hpp"
 #include "core/Math.hpp"
 #include "core/ProjectSettings.hpp"
+#include "addons/editor/DefaultSky.hpp"
 #include "addons/editor/EditorAssistant.hpp"
 #include "addons/editor/EditorPreferences.hpp"
 #include "jobs/JobSystem.hpp"
@@ -40,6 +41,12 @@ namespace engine::addons::ui { class UiSystem; }
 namespace engine::renderer::addons::editor {
 
 struct AssetBrowserState;
+
+namespace detail {
+// Window title of the scene viewport panel.
+inline constexpr char kSceneViewportName[] = "Viewport##editor";
+} // namespace detail
+
 using EditorEntityId = uint64_t;
 
 struct EditorCameraState
@@ -246,7 +253,7 @@ struct EditorState
     float       prefabPreviewBoundsRadius = 1.f;
     std::string            activeTextureParamName      = "albedo";
     std::string            environmentTexturePath;
-    float                  environmentIntensity        = 0.2f;
+    float                  environmentIntensity        = kDefaultSkyIntensity;
     bool                   environmentEnableIBL        = false;  // IBL-Beleuchtung (Irradiance/Prefilter)
     bool                   environmentRemoveSunFromLighting = true;
     float                  environmentRotationDeg      = 0.f;    // yaw of the HDR sky
@@ -306,6 +313,7 @@ struct EditorState
     int                    projectBackendSelection     = 0;
     std::array<char, 128>  projectNameBuffer           = {"MyProject"};
     std::array<char, 512>  projectParentDirBuffer      = {};
+    std::vector<std::string> recentProjects; // project files, newest first
     std::array<char, 512>  projectOpenPathBuffer       = {};
     std::string            pendingStartProjectFile;
 
@@ -513,6 +521,8 @@ struct EditorFrameContext
     std::function<bool()> saveProject;
     std::function<bool()> saveEditorSettings;
     std::function<bool(const std::string&)> loadProject;
+    // Writes EditorState::recentProjects after the start screen changed it.
+    std::function<void()> saveRecentProjects;
     std::function<bool(const std::string&, const std::string&, renderer::DeviceFactory::BackendType, const std::string&)> createProject;
     renderer::DeviceFactory::BackendType projectBackend = renderer::DeviceFactory::BackendType::Vulkan;
     std::function<void(renderer::DeviceFactory::BackendType)> setProjectBackend;

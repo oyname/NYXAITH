@@ -115,6 +115,20 @@ class Packages(unittest.TestCase):
             if name == "bin/assets/examples":
                 p.parent.rmdir()
 
+    def test_editor_files(self):
+        folder = self.sdk / "bin/editor"
+        folder.mkdir(parents=True)
+        for name in ("arrow.glb", "folder.png", "sky.hdr", "dpad_rot.mat", "editor_scene.json"):
+            shutil.copyfile(release.SOURCE / "editor" / name, folder / name)
+        release.pack(self.root, self.out, "editor", self.sdk)
+        with zipfile.ZipFile(next(self.out.glob("editor-*.zip"))) as archive:
+            self.assertTrue(any(name.endswith("bin/editor/arrow.glb") for name in archive.namelist()))
+        for name in ("arrow.glb", "unknown.png"):
+            (folder / name).write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "Media or unexpected"):
+                release.pack(self.root, self.out, "sdk", self.sdk)
+            (folder / name).unlink()
+
     def test_no_media_archives(self):
         with self.assertRaisesRegex(ValueError, "Example archives are disabled"):
             release.pack(self.root, self.out, "examples", None)

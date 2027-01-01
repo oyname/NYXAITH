@@ -196,6 +196,10 @@ int main()
           "detect installed example");
     Check(!project_examples::Reserve(editor, sample / "nested") &&
           !project_examples::Reserve(editor, editor / "new"), "keep engine and examples read-only");
+    Check(!project_examples::CanHoldProjects(editor, scratch.path / "Install/Examples") &&
+          !project_examples::CanHoldProjects(editor, sample) &&
+          project_examples::CanHoldProjects(editor, documents / "NYXAITH Projects"),
+          "suggest only folders that accept new projects");
     Check(project_examples::Reserve(editor, copy), "reserve a fresh user project");
     fs::create_directory(copy / "Assets");
     project_examples::CopyInputs(sample, copy);

@@ -142,6 +142,8 @@ private:
                                            const std::string& example = {});
     void ApplyEditorProjectPaths(bool preloadTextures = true);
     void ProcessEditorFileDrops();
+    // Applies the sky again after its file was replaced on disk.
+    void PollEditorEnvironmentFile(float deltaSeconds);
     [[nodiscard]] bool SaveEditorScene();
     void DeleteUnusedProbeFiles();
     [[nodiscard]] bool WriteEditorScene(const std::filesystem::path& path);
@@ -279,7 +281,8 @@ private:
     void SetSceneOrder(const std::vector<std::string>& order);
     // Erstellt Standard-Entities (Kamera + Directional Light) in der leeren Welt.
     void CreateDefaultSceneEntities();
-    void ApplyDefaultProjectEnvironment(const std::filesystem::path& assetRoot);
+    void ApplyDefaultEnvironment();
+    bool StageProjectSky();
 
     // Play im Editor: dieselbe Spielschleife wie die Runtime (GameSimulation) auf
     // der Editor-Welt. Start legt Szene und Rueckgaengig-Liste beiseite, Stop
@@ -474,6 +477,11 @@ private:
     void*                                       m_particlePreviewTextureId = nullptr;
     std::array<EntityID, 3>                     m_particlePreviewLights{NULL_ENTITY, NULL_ENTITY, NULL_ENTITY};
     renderer::EnvironmentHandle                 m_editorEnvironmentHandle = renderer::EnvironmentHandle::Invalid();
+    // Sky file as last applied and as last seen (0: unknown).
+    std::string                                 m_editorEnvironmentPath;
+    uint64_t                                    m_editorEnvironmentStamp = 0u;
+    uint64_t                                    m_editorEnvironmentSeenStamp = 0u;
+    float                                       m_editorEnvironmentPollElapsed = 0.f;
     // Gecachter Mesh-Handle für das Kamera-Gizmo — wird beim ersten EnsureCameraGizmos()
     // gesetzt und danach wiederverwendet (kein erneuter ImportBundle-Aufruf).
     MeshHandle                                  m_cameraGizmoMeshHandle;

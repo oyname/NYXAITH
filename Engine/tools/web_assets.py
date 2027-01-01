@@ -102,7 +102,8 @@ def inventory(project, config, web=False):
         ext = p.suffix.lower()
         if ext in SKIP or web and ext not in WEB or not p.is_file():
             continue
-        if any(s.startswith(".") or s.lower() in {"scripts", "shader-bin", "logs", "saves"}
+        # .krom holds the default sky, placed there by the editor for builds.
+        if any(s.startswith(".") and s != ".krom" or s.lower() in {"scripts", "shader-bin", "logs", "saves"}
                for s in rel.parts) or not p.resolve().is_relative_to(assets):
             continue
         if rel.parts[0].lower() == "scenes" and ext in {".json", ".kscene"} and p.stem not in scenes:

@@ -5813,14 +5813,24 @@ static bool IsHdrEnvironmentTexturePath(const std::filesystem::path& path)
     return ext == ".hdr";
 }
 
+static void AssignSkybox(EditorFrameContext& ctx, const std::string& path)
+{
+    // The first sky of a scene should also be seen.
+    if (ctx.state.environmentTexturePath.empty())
+        ctx.state.showSkyboxBackground = true;
+    ctx.state.environmentTexturePath = path;
+    ApplyEnvironmentFromState(ctx);
+}
+
 static void DrawSkyboxDropZone(EditorFrameContext& ctx)
 {
-    const auto& path = ctx.state.environmentTexturePath;
+    const std::string path = ctx.state.environmentTexturePath; // a drop below replaces it
     const bool hasTexture = !path.empty();
     if (hasTexture)
     {
         char pathBuffer[512]{};
-        std::snprintf(pathBuffer, sizeof(pathBuffer), "%s", path.c_str());
+        std::snprintf(pathBuffer, sizeof(pathBuffer), "%s",
+                      IsDefaultSky(path) ? Translate("environment.default_sky") : path.c_str());
         value_ui::RowLabel("Skybox");
         value_ui::InputText("##EnvironmentTexturePath", pathBuffer, sizeof(pathBuffer), ImGuiInputTextFlags_ReadOnly);
     }
@@ -5871,13 +5881,22 @@ static void DrawSkyboxDropZone(EditorFrameContext& ctx)
             {
                 const std::filesystem::path dropped = PathFromUtf8(texPath).lexically_normal();
                 if (IsHdrEnvironmentTexturePath(dropped))
-                {
-                    ctx.state.environmentTexturePath = PathToUtf8(dropped);
-                    ApplyEnvironmentFromState(ctx);
-                }
+                    AssignSkybox(ctx, PathToUtf8(dropped));
             }
         }
         ImGui::EndDragDropTarget();
+    }
+    // Dropped straight from the file manager: the import has just copied the file.
+    if (auto* browser = ctx.state.assetBrowser; browser && ctx.assetPipeline && !browser->droppedFiles.empty() &&
+        std::chrono::steady_clock::now() - browser->droppedAt < std::chrono::milliseconds(500) &&
+        ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+        ImGui::IsMouseHoveringRect(dropMin, dropMax))
+    {
+        const auto hdr = std::find_if(browser->droppedFiles.begin(), browser->droppedFiles.end(),
+                                      IsHdrEnvironmentTexturePath);
+        if (hdr != browser->droppedFiles.end())
+            AssignSkybox(ctx, PathToGenericUtf8(hdr->lexically_relative(ctx.assetPipeline->GetAssetRoot())));
+        browser->droppedFiles.clear();
     }
 
     if (hasTexture)
@@ -5896,6 +5915,11 @@ static void DrawSkyboxDropZone(EditorFrameContext& ctx)
         ImGui::PopStyleColor(2);
         ImGui::SetCursorScreenPos(next);
     }
+    // The default sky is not in the assets, so this is the way back to it.
+    if (!IsDefaultSky(ctx.state.environmentTexturePath) &&
+        ImGui::Button(TranslateLabel("environment.use_default_sky", "Use Default Sky##default_sky").c_str(),
+                      ImVec2(dropWidth, 0.f)))
+        AssignSkybox(ctx, kDefaultSkyPath);
 }
 
 static void DrawEnvironmentInspector(EditorFrameContext& ctx)
@@ -5934,6 +5958,10 @@ static void DrawEnvironmentInspector(EditorFrameContext& ctx)
             ctx.state.environmentEnableIBL = (ctx.state.ambientSource == AmbientSource::Skybox);
             ApplyEnvironmentFromState(ctx);
         }
+
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", Translate("environment.lighting_hint"));
+        ImGui::PopStyleColor();
 
         // IBL Intensity – nur wenn Skybox-Quelle aktiv; Rebake nur beim Loslassen der Maus
         if (ctx.state.ambientSource == AmbientSource::Skybox)

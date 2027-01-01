@@ -17,6 +17,9 @@ namespace engine::renderer::addons::editor {
 struct ReferenceReport;
 struct EditorFrameContext;
 
+// Order inside each group of the asset browser (folders, scenes, models, ...).
+enum class AssetSort : uint8_t { Name = 0, Modified, Size };
+
 // Persistenter Zustand des Asset-Browsers.
 // Wird zusammen mit EditorState als App-Member gehalten.
 struct AssetBrowserState
@@ -26,6 +29,10 @@ struct AssetBrowserState
     bool referenceConflict = false;
     std::filesystem::path currentDir;
     std::filesystem::path selectedPath;
+    // Files of the last drop from the file manager: a field under the mouse (skybox)
+    // takes one of them right after the import.
+    std::vector<std::filesystem::path> droppedFiles;
+    std::chrono::steady_clock::time_point droppedAt{};
     // C++ script files picked with Ctrl+click, to drag several onto an object at once.
     std::vector<std::filesystem::path> selectedScripts;
     double lastFolderClickTime = -1.0;
@@ -39,6 +46,10 @@ struct AssetBrowserState
     std::chrono::steady_clock::time_point       listedAt{};
     std::vector<std::filesystem::directory_entry> listedEntries;
     std::unordered_map<std::string, uint64_t>   listedStamps;
+    // Taken from the editor preferences on the first draw.
+    AssetSort             sort = AssetSort::Name;
+    bool                  sortDescending = false;
+    bool                  sortLoaded = false;
     bool                  initialized = false;
     std::string           lastClickedMaterialPath;
     double                lastClickedMaterialTime = -1.0;
@@ -161,6 +172,8 @@ const AssetBrowserState::TextureThumbnail* GetAssetTextureThumbnail(EditorFrameC
 #endif
 // Laedt einmalig die Symbolbilder aus engineEditorDir in browser.icons.
 void LoadEditorIcons(EditorFrameContext& ctx, AssetBrowserState& browser);
+// Files and whole folders dropped on the editor window: copied into the open
+// folder. A folder keeps its subfolders; unsupported files are left out.
 void ImportExternalFilesToAssetBrowser(EditorFrameContext& ctx,
                                        AssetBrowserState& browser,
                                        const std::vector<std::filesystem::path>& files);

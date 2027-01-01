@@ -267,10 +267,27 @@ void DrainConsoleLogs(engine::renderer::addons::editor::EditorState* state)
 }
 #endif
 
-void RememberProject(const std::filesystem::path& projectFile)
+// Changes whenever the file is replaced, also by an older one. 0: no file.
+uint64_t SkyFileStamp(const std::filesystem::path& file)
+{
+    std::error_code ec;
+    const auto time = std::filesystem::last_write_time(file, ec);
+    if (ec)
+        return 0u;
+    const auto size = std::filesystem::file_size(file, ec);
+    if (ec)
+        return 0u;
+    const uint64_t stamp = static_cast<uint64_t>(time.time_since_epoch().count()) * 1099511628211ull ^ size;
+    return stamp ? stamp : 1u;
+}
+
+void RememberProject(engine::renderer::addons::editor::EditorState& state, const std::filesystem::path& projectFile)
 {
     using namespace engine::renderer::addons::editor;
     const std::string path = PathToUtf8(projectFile);
+    AddRecentProject(state.recentProjects, path);
+    if (!SaveRecentProjects(state.recentProjects))
+        engine::Debug::LogWarning("KromEditorApp: failed to save the list of recent projects");
     if (GetEditorPreferences().lastProject == path)
         return;
     auto preferences = GetEditorPreferences();
@@ -2525,6 +2542,7 @@ bool KromEditorApp::Initialize(const KromEditorAppConfig& config)
                   m_editorState.projectOpenPathBuffer.size(),
                   "%s",
                   defaultProjectsRoot.c_str());
+    m_editorState.recentProjects = renderer::addons::editor::ReadRecentProjects();
     m_editorFrameCtx = std::make_unique<renderer::addons::editor::EditorFrameContext>(
         *m_world, m_materialSystem, m_assetRegistry, m_editorState);
     m_editorFrameCtx->requestClose = [this]() {
@@ -2544,6 +2562,20 @@ bool KromEditorApp::Initialize(const KromEditorAppConfig& config)
     };
     m_editorFrameCtx->saveEditorSettings = [this]() {
         return m_editorFrameCtx && SaveEditorSettings(m_projectRoot, m_editorFrameCtx->state, m_currentSceneName);
+    };
+    m_editorFrameCtx->saveRecentProjects = [this]() {
+        using namespace renderer::addons::editor;
+        const auto& recent = m_editorState.recentProjects;
+        bool saved = SaveRecentProjects(recent);
+        auto preferences = GetEditorPreferences();
+        // Otherwise the last project would come back at the next start.
+        if (std::find(recent.begin(), recent.end(), preferences.lastProject) == recent.end())
+        {
+            preferences.lastProject.clear();
+            saved = SaveEditorPreferences(preferences) && saved;
+        }
+        if (!saved)
+            Debug::LogWarning("KromEditorApp: failed to save the list of recent projects");
     };
     m_editorFrameCtx->loadProject = [this](const std::string& path) {
         // ImGui runs inside Tick. The current views still reference the old
@@ -2728,7 +2760,8 @@ bool KromEditorApp::Initialize(const KromEditorAppConfig& config)
     if (!GetEnginePaths().sdk)
     {
         m_editorFrameCtx->exportWeb = [this](bool preview) {
-            if (m_projectRoot.empty() || m_runtimeBuildJob || !LeavePrefabMode() || !SaveEditorScene())
+            if (m_projectRoot.empty() || m_runtimeBuildJob || !LeavePrefabMode() || !SaveEditorScene() ||
+                !StageProjectSky())
                 return false;
             const auto root = GetEnginePaths().engineSourceDir;
 #ifdef _WIN32
@@ -2840,7 +2873,14 @@ bool KromEditorApp::Initialize(const KromEditorAppConfig& config)
         if (!m_assetPipeline)
             return false;
 
-        const TextureHandle sourceTexture = m_assetPipeline->LoadTexture(path);
+        // Before loading: a file replaced meanwhile counts as changed.
+        m_editorEnvironmentPath = path;
+        const auto file = renderer::addons::editor::SkyFile(path, m_assetPipeline->GetAssetRoot(), ResolveEditorDir());
+        m_editorEnvironmentStamp = SkyFileStamp(file);
+        m_editorEnvironmentSeenStamp = m_editorEnvironmentStamp;
+
+        const TextureHandle sourceTexture = m_assetPipeline->LoadTexture(
+            renderer::addons::editor::IsDefaultSky(path) ? PathToUtf8(file) : path);
         if (!sourceTexture.IsValid())
             return false;
 
@@ -3002,7 +3042,8 @@ bool KromEditorApp::Initialize(const KromEditorAppConfig& config)
     };
     // Native Datei-Dialoge: Callbacks nur setzen wenn die Plattform sie unterstuetzt.
     // Auf Windows: IFileOpenDialog (Win32 COM).
-    // Auf Linux/macOS: IsAvailable() == false → Callbacks bleiben nullptr → kein "..."-Button.
+    // Auf Linux: kdialog oder zenity. Fehlen beide (oder auf macOS): IsAvailable() == false
+    // → Callbacks bleiben nullptr → kein "..."-Button.
     if (platform::dialog::IsAvailable())
     {
         // Parent-Handle wird beim Callback-Aufruf geholt (Fenster existiert dann garantiert).
@@ -3607,6 +3648,7 @@ int KromEditorApp::Run(IAppScene& scene)
                 m_sceneBackupElapsed = 0.f;
             PollRuntimeStateFile(m_editorFrameCtx->state, m_projectRoot, deltaSeconds);
             ProcessEditorFileDrops();
+            PollEditorEnvironmentFile(deltaSeconds);
 
             auto setDebugView = [this](uint32_t flags) {
                 m_editorState.probeDebugView = 0u;
@@ -4937,7 +4979,7 @@ bool KromEditorApp::FinishProjectLoad(bool sceneLoaded)
     {
         RememberSavedSceneContent();
         renderer::addons::editor::RecordProjectOpened(m_projectRoot);
-        if (m_config.visible) RememberProject(m_projectRoot / "krom-project.json");
+        if (m_config.visible) RememberProject(m_editorState, m_projectRoot / "krom-project.json");
     }
     return sceneLoaded;
 }
@@ -4996,6 +5038,35 @@ void KromEditorApp::ApplyEditorProjectPaths(bool preloadTextures)
     if (preloadTextures && m_editorFrameCtx)
         renderer::addons::editor::PreloadAllTextures(
             *m_editorFrameCtx, m_assetBrowserState);
+}
+
+void KromEditorApp::PollEditorEnvironmentFile(float deltaSeconds)
+{
+    constexpr float kPollSeconds = 0.5f;
+    m_editorEnvironmentPollElapsed += deltaSeconds;
+    if (m_editorEnvironmentPollElapsed < kPollSeconds)
+        return;
+    m_editorEnvironmentPollElapsed = 0.f;
+
+    const auto& state = m_editorState;
+    if (!m_editorFrameCtx || !m_assetPipeline || m_editorFrameCtx->sceneLoadActive ||
+        state.environmentTexturePath.empty() || state.environmentTexturePath != m_editorEnvironmentPath)
+        return;
+    const uint64_t stamp = SkyFileStamp(renderer::addons::editor::SkyFile(
+        state.environmentTexturePath, m_assetPipeline->GetAssetRoot(), ResolveEditorDir()));
+    if (stamp == 0u || stamp == m_editorEnvironmentStamp)
+        return;
+    // Unchanged for one interval: the copy has finished.
+    if (stamp != m_editorEnvironmentSeenStamp)
+    {
+        m_editorEnvironmentSeenStamp = stamp;
+        return;
+    }
+    m_editorFrameCtx->lastFileMessage = Translate(
+        m_editorFrameCtx->setEditorEnvironment(state.environmentTexturePath, state.environmentIntensity,
+                                               state.environmentEnableIBL, state.environmentRemoveSunFromLighting,
+                                               state.environmentRotationDeg)
+            ? "environment.updated" : "environment.load_failed");
 }
 
 void KromEditorApp::ProcessEditorFileDrops()
@@ -5075,7 +5146,10 @@ bool KromEditorApp::CreateEditorProject(const std::string& projectName,
         }
         if (!project_examples::Reserve(editor, projectRoot))
         {
-            if (m_editorFrameCtx) m_editorFrameCtx->lastFileMessage = Translate("project.choose_unused");
+            if (m_editorFrameCtx)
+                m_editorFrameCtx->lastFileMessage = std::filesystem::exists(projectRoot)
+                    ? TranslateWithValue("project.exists", PathToUtf8(projectRoot))
+                    : Translate("project.choose_unused");
             return false;
         }
         if (!example.empty())
@@ -5195,7 +5269,7 @@ bool KromEditorApp::CreateEditorProject(const std::string& projectName,
 
     // Standard-Entities in die erste Szene einfügen (Kamera + Licht)
     CreateDefaultSceneEntities();
-    ApplyDefaultProjectEnvironment(assetRoot);
+    ApplyDefaultEnvironment();
 
     SyncEditorSceneState();
     RefreshSceneList();
@@ -5212,7 +5286,7 @@ bool KromEditorApp::CreateEditorProject(const std::string& projectName,
     {
         m_maximizeAfterProjectLoad = true;
         renderer::addons::editor::RecordProjectOpened(projectRoot);
-        if (m_config.visible) RememberProject(projectRoot / "krom-project.json");
+        if (m_config.visible) RememberProject(m_editorState, projectRoot / "krom-project.json");
     }
     return saved;
 }
@@ -7728,7 +7802,7 @@ void KromEditorApp::CreateDefaultSceneEntities()
     ClearEditorHistory(m_editorFrameCtx->state);
 }
 
-void KromEditorApp::ApplyDefaultProjectEnvironment(const std::filesystem::path& assetRoot)
+void KromEditorApp::ApplyDefaultEnvironment()
 {
     if (!m_editorFrameCtx)
         return;
@@ -7736,7 +7810,8 @@ void KromEditorApp::ApplyDefaultProjectEnvironment(const std::filesystem::path& 
     using EditorState = renderer::addons::editor::EditorState;
     auto& state = m_editorFrameCtx->state;
 
-    // Environment des vorherigen Projekts nicht in das neue übernehmen.
+    // Environment der vorherigen Szene nicht in die neue übernehmen.
+    state.environmentIntensity = renderer::addons::editor::kDefaultSkyIntensity;
     state.environmentTexturePath.clear();
     state.environmentEnableIBL = false;
     state.environmentRemoveSunFromLighting = true;
@@ -7744,24 +7819,17 @@ void KromEditorApp::ApplyDefaultProjectEnvironment(const std::filesystem::path& 
     state.showSkyboxBackground = false;
     state.ambientSource        = EditorState::AmbientSource::Color;
 
-    // editor/sky.hdr ins Projekt kopieren, damit Play und Export die Datei
-    // unter Assets/ finden (siehe EnsureCameraGizmos zum editor/-Pfad).
-    const std::filesystem::path source =
-        ResolveEditorDir() / "sky.hdr";
-    const std::filesystem::path target = assetRoot / "Textures" / "sky.hdr";
+    // Not copied into the project: the user's assets stay empty, builds get their own copy.
     std::error_code ec;
-    if (!std::filesystem::exists(target, ec))
-        std::filesystem::copy_file(source, target, ec);
-    if (ec || !std::filesystem::exists(target, ec))
+    if (!std::filesystem::is_regular_file(ResolveEditorDir() / "sky.hdr", ec))
     {
-        Debug::LogWarning("KromEditorApp: default sky could not be copied from %s",
-                          PathToUtf8(source).c_str());
+        Debug::LogWarning("KromEditorApp: default sky not found in %s", PathToUtf8(ResolveEditorDir()).c_str());
         if (m_editorFrameCtx->clearEditorEnvironment)
             m_editorFrameCtx->clearEditorEnvironment();
         return;
     }
 
-    state.environmentTexturePath = "Textures/sky.hdr";
+    state.environmentTexturePath = renderer::addons::editor::kDefaultSkyPath;
     state.environmentEnableIBL   = true;
     state.showSkyboxBackground   = true;
     state.ambientSource          = EditorState::AmbientSource::Skybox;
@@ -8620,6 +8688,16 @@ std::optional<std::string> KromEditorApp::MakeKsceneJson(const std::string& json
     return WorldToKsceneJson(tempWorld, sceneName, hasEnv ? &env : nullptr);
 }
 
+bool KromEditorApp::StageProjectSky()
+{
+    if (renderer::addons::editor::StageDefaultSky(m_projectRoot / "Assets", ResolveEditorDir()))
+        return true;
+    Debug::LogError("KromEditorApp: default sky could not be copied for the build");
+    if (m_editorFrameCtx)
+        m_editorFrameCtx->lastFileMessage = Translate("environment.load_failed");
+    return false;
+}
+
 // Exportiert alle nicht-ausgeschlossenen Szenen des Projekts — der eigentliche Build.
 bool KromEditorApp::BuildAllScenes()
 {
@@ -8632,7 +8710,7 @@ bool KromEditorApp::BuildAllScenes()
     }
 
     // Aktuelle Szene sichern bevor wir iterieren
-    if (!SaveEditorScene())
+    if (!SaveEditorScene() || !StageProjectSky())
         return false;
 
     const auto scenes = ListEditorScenes();
@@ -9356,6 +9434,8 @@ bool KromEditorApp::NewEditorScene(const std::string& sceneName)
     }
 
     SwitchEditorScene(finalSceneName, /*additive=*/false);
+    if (m_currentSceneName == finalSceneName && !m_editorState.viewport2D)
+        ApplyDefaultEnvironment();
 
     if (std::find(m_sceneOrder.begin(), m_sceneOrder.end(), finalSceneName) == m_sceneOrder.end())
         m_sceneOrder.push_back(finalSceneName);
@@ -9391,7 +9471,7 @@ bool KromEditorApp::NewEditorSceneInDir(const std::string& sceneName,
     std::ofstream f(sceneFile, std::ios::binary | std::ios::trunc);
     if (!f)
         return false;
-    f << "{\"entities\":[]}\n";
+    f << renderer::addons::editor::NewSceneJson(!m_editorState.viewport2D);
 
     if (m_editorFrameCtx)
         m_editorFrameCtx->lastFileMessage =

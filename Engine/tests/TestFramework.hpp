@@ -21,6 +21,9 @@ struct TestContext
     int         passed  = 0;
     int         failed  = 0;
     std::string currentTest;
+    std::string skipped;   // why the test, or a part of it, did not run
+
+    void Skip(std::string reason) { skipped = std::move(reason); }
 
     void Check(bool condition, const char* expr, const char* file, int line)
     {
@@ -124,8 +127,9 @@ struct TestSuite
 
             if (ctx.failed == 0)
             {
-                std::fprintf(stdout, "ok %zu - %s (%d checks)\n",
-                    i+1, tc.name.c_str(), ctx.passed);
+                std::fprintf(stdout, "ok %zu - %s (%d checks)%s%s\n",
+                    i+1, tc.name.c_str(), ctx.passed,
+                    ctx.skipped.empty() ? "" : " # SKIP ", ctx.skipped.c_str());
                 std::fflush(stdout);
                 ++suitePassed;
             }

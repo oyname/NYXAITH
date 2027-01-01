@@ -82,16 +82,23 @@ inline std::pair<fs::path, bool> WorkingCopy(const fs::path& parent, const std::
     throw std::runtime_error("No free example project name");
 }
 
+// New projects stay out of the engine, its examples and other projects.
+inline bool CanHoldProjects(const fs::path& editor, const fs::path& parent)
+{
+    if (!editor.is_absolute() || !parent.is_absolute() ||
+        Inside(parent, Root(editor)) || Inside(parent, editor.parent_path())) return false;
+    for (auto p = fs::weakly_canonical(parent); ; p = p.parent_path())
+    {
+        if (fs::exists(p / "krom-project.json")) return false;
+        if (p == p.root_path()) return true;
+    }
+}
+
 // Claim a fresh directory, even if a second editor is creating the same project.
 inline bool Reserve(const fs::path& editor, const fs::path& target)
 {
-    if (!editor.is_absolute() || !target.is_absolute() || target.filename().empty() ||
-        Inside(target, Root(editor)) || Inside(target, editor.parent_path())) return false;
-    for (auto p = fs::weakly_canonical(target.parent_path()); ; p = p.parent_path())
-    {
-        if (fs::exists(p / "krom-project.json")) return false;
-        if (p == p.root_path()) break;
-    }
+    if (!target.is_absolute() || target.filename().empty() ||
+        !CanHoldProjects(editor, target.parent_path())) return false;
     fs::create_directories(target.parent_path());
     return fs::create_directory(target);
 }

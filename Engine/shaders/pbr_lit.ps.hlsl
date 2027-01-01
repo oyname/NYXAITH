@@ -893,7 +893,9 @@ LocalProbeIBL localProbes;
                     {
                         shadowSelected = true;
                         shadowViewIndexSel = viewIndex;
-                        shadowPosLCS = ComputeShadowReceiverCS(IN.positionWS, geomN, shadowViewProjArray[viewIndex],
+                        const float3 receiver = type > 2.5f
+                            ? KromPanelShadowReceiver(IN.positionWS, geomN, lights[i].positionWS.xyz) : IN.positionWS;
+                        shadowPosLCS = ComputeShadowReceiverCS(receiver, geomN, shadowViewProjArray[viewIndex],
                                                                shadowLightMeta[shadowIndex].z, shadowViewRect[viewIndex]);
                     }
                 }
