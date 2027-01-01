@@ -205,6 +205,15 @@ void FrameHierarchyEntity(EditorFrameContext& ctx, EntityID entity);
 
 // ── EditorUIInspector.cpp ─────────────────────────────────────────────────
 EntityID FindRigidBodyAncestor(const ecs::World& world, EntityID entity);
+// Collision shapes of the body at root: its own and those of children without a body
+// of their own. any: there are some; shown: at least one is drawn in the scene view.
+struct BodyShapes
+{
+    std::vector<EditorComponentTarget> targets;   // ColliderComponent, OBBComponent
+    bool any = false;
+    bool shown = false;
+};
+void CollectBodyShapes(const ecs::World& world, EntityID root, BodyShapes& out, uint32_t depth = 0u);
 void ApplyEnvironmentFromState(EditorFrameContext& ctx);
 void DrawInspector(EditorFrameContext& ctx);
 void DrawSceneSettingsPanel(EditorFrameContext& ctx);

@@ -3529,6 +3529,37 @@ static void TestAssetTileSelectionFrame(test::TestContext& ctx)
     ImGui::SetCurrentContext(previous);
 }
 
+// The switch at the rigid body covers its own shapes and those of its children, not
+// those of a child that is a body itself, and no triggers.
+static void TestBodyShapeVisibility(test::TestContext& ctx)
+{
+    auto meta = CreateEditorCommandsRegistry();
+    RegisterPhysicsComponents(meta);
+    World world(meta);
+    const EntityID body = world.CreateEntity(), part = world.CreateEntity(), other = world.CreateEntity();
+    world.Add<RigidBodyComponent>(body);
+    world.Add<RigidBodyComponent>(other);
+    world.Add<ChildrenComponent>(body).children = {part, other};
+    engine::renderer::addons::editor::detail::BodyShapes none;
+    engine::renderer::addons::editor::detail::CollectBodyShapes(world, body, none);
+    CHECK(ctx, !none.any && !none.shown && none.targets.empty());
+
+    world.Add<ColliderComponent>(part).showInEditor = false;
+    world.Add<ColliderComponent>(other).showInEditor = true;
+    OBBComponent trigger{};
+    trigger.isTrigger = true;
+    trigger.showInEditor = true;
+    world.Add<OBBComponent>(body, trigger);
+    engine::renderer::addons::editor::detail::BodyShapes hidden;
+    engine::renderer::addons::editor::detail::CollectBodyShapes(world, body, hidden);
+    CHECK(ctx, hidden.any && !hidden.shown && hidden.targets.size() == 1u && hidden.targets[0].entity == part);
+
+    world.Get<ColliderComponent>(part)->showInEditor = true;
+    engine::renderer::addons::editor::detail::BodyShapes shown;
+    engine::renderer::addons::editor::detail::CollectBodyShapes(world, body, shown);
+    CHECK(ctx, shown.any && shown.shown);
+}
+
 static void TestViewportMiddleMousePan(test::TestContext& ctx)
 {
     auto meta = CreateEditorCommandsRegistry();
@@ -8426,6 +8457,7 @@ int RunEditorCommandTests()
     suite.Add("Material instances stay independent", TestIndependentMaterialInstances);
 
     suite.Add("Asset folder tile navigation",TestAssetFolderTileNavigation);
+    suite.Add("The rigid body switch covers the shapes of the body", TestBodyShapeVisibility);
     suite.Add("Asset tiles share the selection frame", TestAssetTileSelectionFrame);
     suite.Add("New project suggests a folder that accepts it", TestCreateProjectFolderSuggestion);
     suite.Add("Start screen lists recent projects from other folders", TestStartScreenRecentProjects);

@@ -231,6 +231,11 @@ static float RayVsWorldAABB(const math::Vec3& rayOrigin,
 // Entity bzw. Selektion selbst + Kinder). Die eigenen Formen der Selektion
 // folgen showInEditor, die uebrigen werden immer (gedimmt) gezeichnet.
 
+// The colour of the selection outline (OutlinePass.cpp); triggers differ.
+static constexpr math::Vec4 kColliderColor{ 1.f, 0.55f, 0.f, 1.f };
+static constexpr math::Vec4 kColliderDimColor{ 0.6f, 0.33f, 0.f, 0.7f };
+static constexpr math::Vec4 kTriggerColor{ 0.f, 1.f, 0.2f, 1.f };
+
 static void DrawWireSphere(engine::addons::debug_draw::DebugDrawRenderer& dd, const math::Vec3& center,
                            const math::Quat& rotation, float radius, const math::Vec4& color)
 {
@@ -381,8 +386,7 @@ static void DrawColliderSubtree(EditorFrameContext& ctx, EntityID entity, Entity
     if (depth > 1024u || !ctx.world.IsAlive(entity))
         return;
     const bool isSelected = entity == selected;
-    const math::Vec4 color = isSelected ? math::Vec4{0.f, 1.f, 0.2f, 1.f}
-                                        : math::Vec4{0.2f, 0.8f, 0.4f, 0.7f};
+    const math::Vec4 color = isSelected ? kColliderColor : kColliderDimColor;
     DrawEntityColliders(ctx, entity, isSelected, color);
     if (const auto* children = std::as_const(ctx.world).Get<ChildrenComponent>(entity))
     {
@@ -1176,6 +1180,28 @@ static math::Vec3 SnapToPixels2D(const EditorState& st, math::Vec3 position)
 
 namespace detail {
 
+void CollectBodyShapes(const ecs::World& world, EntityID root, BodyShapes& out, uint32_t depth)
+{
+    if (depth > 1024u || !world.IsAlive(root))
+        return;
+    if (const auto* collider = world.Get<ColliderComponent>(root))
+    {
+        out.targets.push_back({root, ComponentTypeID<ColliderComponent>::Get()});
+        out.any = true;
+        out.shown = out.shown || collider->showInEditor;
+    }
+    if (const auto* obb = world.Get<OBBComponent>(root); obb && !obb->isTrigger)
+    {
+        out.targets.push_back({root, ComponentTypeID<OBBComponent>::Get()});
+        out.any = true;
+        out.shown = out.shown || obb->showInEditor;
+    }
+    if (const auto* children = world.Get<ChildrenComponent>(root))
+        for (const EntityID child : children->children)
+            if (world.IsAlive(child) && !world.Has<RigidBodyComponent>(child))
+                CollectBodyShapes(world, child, out, depth + 1u);
+}
+
 // Trackt die Bewegungsachse des selektierten Entitys anhand des Weltpositions-Deltas.
 // Muss jeden Frame vor SnapEntityToSurface aufgerufen werden.
 void UpdateSnapAxis(EditorFrameContext& ctx)
@@ -1394,19 +1420,18 @@ void DrawOBBDebugLines(EditorFrameContext& ctx)
     using namespace engine::addons::debug_draw;
     DebugDrawRenderer& dd = *ctx.debugDraw;
 
-    // Trigger orange, feste Kollision gruen (the volume draws its own box lines)
+    // Solid collision in the outline colour, triggers green (the volume draws its own box lines)
     if (box.source == EditableBoxSource::Collider)
     {
         OBBComponent shapeBox{};
         shapeBox.centerOffset = *box.centerOffset;
         shapeBox.orientation  = box.orientation;
         shapeBox.halfExtents  = *box.halfExtents;
-        dd.Box(ComputeOBBCorners(wtc->matrix, shapeBox), math::Vec4{0.f, 1.f, 0.2f, 1.f});
+        dd.Box(ComputeOBBCorners(wtc->matrix, shapeBox), kColliderColor);
     }
     else if (const auto* obb = box.source == EditableBoxSource::Obb ? std::as_const(ctx.world).Get<OBBComponent>(selected) : nullptr)
     {
-        const math::Vec4 boxColor = obb->isTrigger ? math::Vec4{1.f, 0.6f, 0.f, 1.f}
-                                                   : math::Vec4{0.f, 1.f, 0.2f, 1.f};
+        const math::Vec4 boxColor = obb->isTrigger ? kTriggerColor : kColliderColor;
         dd.Box(ComputeOBBCorners(wtc->matrix, *obb), boxColor);
     }
 
@@ -1761,6 +1786,11 @@ void DrawPhysicsColliderLines(EditorFrameContext& ctx)
     EntityID root = FindRigidBodyAncestor(ctx.world, selected);
     if (!root.IsValid())
         root = selected;
+    // All shapes of the body hidden (inspector, Rigid Body): nothing of it, not even the wheels.
+    BodyShapes shapes;
+    CollectBodyShapes(ctx.world, root, shapes);
+    if (shapes.any && !shapes.shown)
+        return;
     DrawColliderSubtree(ctx, root, selected);
 }
 

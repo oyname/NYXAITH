@@ -2243,6 +2243,7 @@
   "collider.shape_capsule": "Kapsel",
   "collider.rotation": "Drehung",
   "collider.visible": "Formen anzeigen",
+  "collider.visible_tip": "Zeigt die Kollisionsformen in der Szene.\nAusgeblendet sind sie auch nicht bearbeitbar.",
   "collider.remove": "Collider entfernen",
   "collider.remove_shape": "Form entfernen",
   "collider.add_shape": "+ Form hinzufügen",

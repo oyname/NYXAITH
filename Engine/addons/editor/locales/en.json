@@ -2243,6 +2243,7 @@
   "collider.shape_capsule": "Capsule",
   "collider.rotation": "Rotation",
   "collider.visible": "Show Shapes",
+  "collider.visible_tip": "Shows the collision shapes in the scene view.\nHidden shapes cannot be edited.",
   "collider.remove": "Remove Collider",
   "collider.remove_shape": "Remove Shape",
   "collider.add_shape": "+ Add Shape",
