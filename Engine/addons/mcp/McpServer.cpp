@@ -274,7 +274,7 @@ std::string McpServer::HandleMessage(const std::string& body, const std::atomic<
             ",\"capabilities\":{\"tools\":{\"listChanged\":false}}"
             ",\"serverInfo\":{\"name\":" + JsonQuote(m_name) + ",\"version\":" + JsonQuote(m_version) + "}"
             ",\"instructions\":" + JsonQuote(
-                "Live view into a running KROM editor. Tools read the open scene, the editor camera, "
+                "Live view into a running NYXAITH editor. Tools read the open scene, the editor camera, "
                 "the console log, frame timings and screenshots of the scene view; view tools move the "
                 "editor camera or switch debug views. When the user allows scene changes, entity_create, "
                 "entity_set, entity_set_parent and entity_delete change the open scene and controller_edit the open "

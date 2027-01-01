@@ -5,9 +5,9 @@
 
 void HudExample::OnUpdate(engine::script::IScriptContext& ctx)
 {
-    if (ctx.KeyHit(Krom::Key::H))
+    if (ctx.KeyHit(Nyx::Key::H))
         ctx.SendEvent(ctx.GetEntity(), "Damage", 0.1f);
-    if (ctx.KeyHit(Krom::Key::J))
+    if (ctx.KeyHit(Nyx::Key::J))
         ctx.SendEvent(ctx.GetEntity(), "Score", 1.0f);
 }
 

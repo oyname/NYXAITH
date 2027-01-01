@@ -7,7 +7,7 @@ NYXAITH is an open-source C++ game engine with a full editor and real-time globa
 It is a C++20 development environment for 2D and 3D games. You can work with it in two ways:
 
 - **With the editor:** create a scene, attach C++ scripts and test it in the game view.
-- **In C++ only:** write the whole game in code through the `Krom::` wrapper. The editor is optional.
+- **In C++ only:** write the whole game in code through the `Nyx::` wrapper. The editor is optional.
 
 The engine stores objects and their components in an entity component system (ECS). Its render graph tracks how passes share resources across native DirectX 11, DirectX 12 and Vulkan backends.
 
@@ -36,33 +36,33 @@ The icons, gizmo models and default sky of the editor are in `Engine/editor/`.
 
 ## Use the engine from C++
 
-The wrapper in [`krom.h`](Engine/include/krom.h) opens the window, creates the scene and runs the main loop. `KROM` remains the internal name of the engine.
+The wrapper in [`nyx.h`](Engine/include/nyx.h) opens the window, creates the scene and runs the main loop. `KROM` remains the internal name of the engine.
 
 ```cpp
-#include "krom.h"
+#include "nyx.h"
 
 int main()
 {
-    Krom::SetAssetRoot("assets");   // required, even without your own assets
-    if (!Krom::Graphics(Krom::Renderer::Vulkan, 1280, 720, "My game"))
+    Nyx::SetAssetRoot("assets");   // required, even without your own assets
+    if (!Nyx::Graphics(Nyx::Renderer::Vulkan, 1280, 720, "My game"))
         return 1;
 
-    Krom::CreateCamera("Camera", {0.f, 0.f, 4.f}, 60.f, true);
-    LPENTITY light = Krom::CreateDirectionalLight();
-    Krom::SetRotationEulerDeg(light, -45.f, -30.f, 0.f);
+    Nyx::CreateCamera("Camera", {0.f, 0.f, 4.f}, 60.f, true);
+    LPENTITY light = Nyx::CreateDirectionalLight();
+    Nyx::SetRotationEulerDeg(light, -45.f, -30.f, 0.f);
 
-    LPENTITY triangle = Krom::CreateMesh("Triangle");
-    LPSURFACE surface = Krom::CreateSurface(triangle);
-    const int a = Krom::AddVertex(surface,  0.f,  1.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 1.f);
-    const int b = Krom::AddVertex(surface, -1.f, -1.f, 0.f, 0.f,  1.f, 0.f, 0.f, 1.f);
-    const int c = Krom::AddVertex(surface,  1.f, -1.f, 0.f, 1.f,  1.f, 0.f, 0.f, 1.f);
-    Krom::AddTriangle(surface, a, b, c);
-    Krom::SetPBR(triangle, Krom::PBR{.color = Krom::Color(1.f, 0.4f, 0.1f)});
+    LPENTITY triangle = Nyx::CreateMesh("Triangle");
+    LPSURFACE surface = Nyx::CreateSurface(triangle);
+    const int a = Nyx::AddVertex(surface,  0.f,  1.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 1.f);
+    const int b = Nyx::AddVertex(surface, -1.f, -1.f, 0.f, 0.f,  1.f, 0.f, 0.f, 1.f);
+    const int c = Nyx::AddVertex(surface,  1.f, -1.f, 0.f, 1.f,  1.f, 0.f, 0.f, 1.f);
+    Nyx::AddTriangle(surface, a, b, c);
+    Nyx::SetPBR(triangle, Nyx::PBR{.color = Nyx::Color(1.f, 0.4f, 0.1f)});
 
-    return Krom::Run([](float)
+    return Nyx::Run([](float)
     {
-        if (Krom::KeyHit(Krom::Key::Escape))
-            Krom::Quit();
+        if (Nyx::KeyHit(Nyx::Key::Escape))
+            Nyx::Quit();
     });
 }
 ```
@@ -113,7 +113,7 @@ Linux uses `sh build-linux.sh` with C++20, CMake, Ninja, GLFW, Vulkan and shader
 sh build-linux.sh -DVulkan_INCLUDE_DIR=/path/to/Vulkan-Headers/include
 ```
 
-Start the editor with `sh Editor.sh`. The built program is `build/editor-linux/bin/krom_editor_vulkan`.
+Start the editor with `sh Editor.sh`. The built program is `build/editor-linux/bin/nyxaith_editor_vulkan`.
 
 The editor opens the file dialogs of the desktop through `kdialog` or `zenity`. Without them you type paths by hand.
 

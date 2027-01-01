@@ -1,5 +1,5 @@
 #pragma once
-#include "krom.h"
+#include "nyx.h"
 
 class ProbeMotion final : public engine::script::ComponentScript
 {

@@ -6,7 +6,7 @@ if /i "%~1"=="dx11" set "backend=dx11"
 if /i "%~1"=="dx12" set "backend=dx12"
 set "EDITOR="
 if exist "build\editor\krom_editor_%backend%.path" set /p EDITOR=<"build\editor\krom_editor_%backend%.path"
-if not exist "%EDITOR%" set "EDITOR=%CD%\build\editor\bin\krom_editor_%backend%.exe"
+if not exist "%EDITOR%" set "EDITOR=%CD%\build\editor\bin\nyxaith_editor_%backend%.exe"
 if not exist "%EDITOR%" (
     echo Run Build-Windows.cmd %backend% first.
     pause

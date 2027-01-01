@@ -1,13 +1,13 @@
 #pragma once
-#include "krom.h"
+#include "nyx.h"
 #include "assets/AssetRegistry.hpp"
 
 #include <cstdint>
 #include <unordered_map>
 
-// Procedural surfaces of the krom.h wrapper (CreateSurface, AddVertex, ...).
+// Procedural surfaces of the nyx.h wrapper (CreateSurface, AddVertex, ...).
 // The functions only see the State fields they need, passed in as SurfaceContext.
-namespace Krom::internal {
+namespace Nyx::internal {
 
 struct SurfaceRecord
 {
@@ -45,4 +45,4 @@ bool VertexTexCoords(const SurfaceContext& ctx, RuntimeMaterialCache& runtimeMat
 int CountVertices(const SurfaceContext& ctx, LPSURFACE surface);
 int CountTriangles(const SurfaceContext& ctx, LPSURFACE surface);
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

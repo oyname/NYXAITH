@@ -753,7 +753,7 @@ bool LaunchRuntimeProcess(const std::filesystem::path& exePath,
 }
 }
 
-namespace Krom {
+namespace Nyx {
 
 engine::ecs::World& GetWorld()
 {
@@ -795,7 +795,7 @@ float MouseScrollDelta()
     return 0.0f;
 }
 
-} // namespace Krom
+} // namespace Nyx
 
 #if defined(KROM_APP_USE_WIN32_PLATFORM)
 #include "platform/Win32Platform.hpp"

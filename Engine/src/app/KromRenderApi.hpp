@@ -1,5 +1,5 @@
 #pragma once
-#include "krom.h"
+#include "nyx.h"
 #include "KromRenderSettings.hpp"
 
 #include "addons/camera/CameraViewBuilder.hpp"
@@ -11,12 +11,12 @@
 #include "renderer/RenderSystem.hpp"
 #include "scene/TransformSystem.hpp"
 
-// Render-environment functions of the krom.h wrapper: environments from HDR
+// Render-environment functions of the nyx.h wrapper: environments from HDR
 // files and the active environment, the weight of post-process volumes, baking
 // reflection probes, and the shader preparation (WarmUpShaders, parallel shader
 // compiles). The module owns no state. SetPostProcessWeight / GetPostProcessWeight
 // only need the world; everything else takes a RenderApiContext.
-namespace Krom::internal {
+namespace Nyx::internal {
 
 // References into the wrapper State; built per call, never stored.
 struct RenderApiContext
@@ -35,11 +35,11 @@ struct RenderApiContext
     engine::renderer::EnvironmentHandle& activeEnvironment;
 };
 
-// --- krom.h functions --------------------------------------------------------
-// Same behaviour as the krom.h functions of the same name; ctx.world and
+// --- nyx.h functions --------------------------------------------------------
+// Same behaviour as the nyx.h functions of the same name; ctx.world and
 // ctx.assetPipeline may be null.
 
-// Loads the texture through Krom::LoadTexture.
+// Loads the texture through Nyx::LoadTexture.
 [[nodiscard]] engine::renderer::EnvironmentHandle CreateEnvironmentFromHDR(const RenderApiContext& ctx,
                                                                            const char* path,
                                                                            float intensity,
@@ -55,4 +55,4 @@ void WarmUpShaders(const RenderApiContext& ctx);
 void SetParallelShaderCompiles(const RenderApiContext& ctx, bool enabled);
 [[nodiscard]] bool ShaderCompilesPending(const RenderApiContext& ctx);
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

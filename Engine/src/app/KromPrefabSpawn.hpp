@@ -1,5 +1,5 @@
 #pragma once
-#include "krom.h"
+#include "nyx.h"
 #include "KromAssetApi.hpp"
 #include "KromRuntimeMaterials.hpp"
 
@@ -18,12 +18,12 @@
 #include <string_view>
 #include <unordered_map>
 
-// Prefab spawns of the krom.h wrapper: the script spawn (IScriptContext::
+// Prefab spawns of the nyx.h wrapper: the script spawn (IScriptContext::
 // InstantiatePrefab, with a cache of parsed prefab files) and the export warm-up
 // SpawnShaderWarmupAssets, which instantiates every prefab of the asset root the
 // same way, without scripts. The module owns no state; the prefab cache lives in
 // the wrapper State (cleared by SetAssetRoot and Shutdown) and is passed in.
-namespace Krom::internal {
+namespace Nyx::internal {
 
 // Asset counts of the registry stores a parsed prefab resolves its handles from.
 struct PrefabRegistryCounts
@@ -81,8 +81,8 @@ struct WarmupContext
                                                   const engine::math::Vec3& scale,
                                                   bool attachScripts = true);
 
-// --- krom.h functions --------------------------------------------------------
-// Same behaviour as the krom.h function of the same name.
+// --- nyx.h functions --------------------------------------------------------
+// Same behaviour as the nyx.h function of the same name.
 int SpawnShaderWarmupAssets(const WarmupContext& ctx);
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

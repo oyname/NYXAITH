@@ -1,7 +1,7 @@
 #pragma once
 // =============================================================================
 // KROM Engine - src/app/Krom2DSetup.hpp
-// The one hook between the Krom:: wrapper and the 2D addon. Built only with
+// The one hook between the Nyx:: wrapper and the 2D addon. Built only with
 // KROM_WITH_2D; KromWrapper.cpp, KromEngineSetup.cpp and KromSceneManager.cpp
 // call these functions inside #ifdef KROM_WITH_2D and know nothing else of 2D.
 // =============================================================================
@@ -24,7 +24,7 @@ namespace engine::addons::text { class TextRenderer; }
 namespace engine::script { class IPhysicsService; }
 namespace engine::physics { class IPhysicsShapeSource; }
 
-namespace Krom::internal {
+namespace Nyx::internal {
 
 // What the 2D files need from the wrapper State; built per call, never stored.
 struct Wrapper2DContext
@@ -73,4 +73,4 @@ void ResetSprites2D();
 // What a SpriteComponent / TilemapComponent names for a LPSPRITE; null when unknown.
 [[nodiscard]] const std::string* SpriteName2D(KromSpriteHandle sprite);
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

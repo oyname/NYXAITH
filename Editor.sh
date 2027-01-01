@@ -2,7 +2,7 @@
 # Starts the editor built by build-linux.sh. Arguments go to the editor.
 set -eu
 cd "$(dirname "$0")"
-editor=build/editor-linux/bin/krom_editor_vulkan
+editor=build/editor-linux/bin/nyxaith_editor_vulkan
 if [ ! -x "$editor" ]; then
     echo "The editor is not built yet. Run: sh build-linux.sh" >&2
     exit 1
@@ -18,4 +18,4 @@ if ! command -v dxc >/dev/null 2>&1 && [ -z "${DXC_PATH:-}" ]; then
     done
 fi
 cd build/editor-linux/bin
-exec ./krom_editor_vulkan "$@"
+exec ./nyxaith_editor_vulkan "$@"

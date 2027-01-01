@@ -3,7 +3,7 @@
 // KROM Engine - addons/script/ScriptColorGrading.hpp
 // Conversion between the script view of the colour grading
 // (script::ColorGrading) and the forward add-on's settings. Header only; used
-// by the hosts (editor, krom.h runtime) that implement IRenderSettingsService.
+// by the hosts (editor, nyx.h runtime) that implement IRenderSettingsService.
 // =============================================================================
 #include "addons/forward/ForwardColorGrading.hpp"
 #include "addons/script/IRenderSettingsService.hpp"

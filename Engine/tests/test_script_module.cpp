@@ -366,7 +366,7 @@ void TestSharedEngineHeaderCheck(test::TestContext& ctx)
     for (const auto& dir : {source / "include/ecs", source / "include/app", source / "projects/P", build})
         fs::create_directories(dir);
     const auto shared = source / "include/ecs/Components.hpp";   // Editor + DLL
-    const auto wrapperOnly = source / "include/app/krom.h";      // nur DLL
+    const auto wrapperOnly = source / "include/app/nyx.h";      // nur DLL
     const auto editorOnly = source / "include/app/Editor.hpp";   // nur Editor
     const auto project = source / "projects/P/Probe.hpp";        // Projektquelle
     for (const auto& file : {shared, wrapperOnly, editorOnly, project}) std::ofstream(file) << "x";
@@ -386,11 +386,11 @@ void TestSharedEngineHeaderCheck(test::TestContext& ctx)
         "    ../../include/app/Editor.hpp\n"
         "\n"
         "CMakeFiles/engine_krom_wrapper.dir/src/KromWrapper.cpp.obj: #deps 1, deps mtime 1 (VALID)\n"
-        "    ../../include/app/krom.h\n"
+        "    ../../include/app/nyx.h\n"
         "\n"
         "CMakeFiles/krom_scripts_P.dir/projects/P/Probe.cpp.obj: #deps 3, deps mtime 1 (VALID)\n"
         "    ../../include/ecs/Components.hpp\n"
-        "    ../../include/app/krom.h\n"
+        "    ../../include/app/nyx.h\n"
         "    ../../projects/P/Probe.hpp\n";
     auto stale = app::ScriptModuleHost::FindStaleSharedHeaders(inputs, deps, "krom_scripts_P", build, source, exeTime);
     CHECK_EQ(ctx, stale.size(), size_t(1));
@@ -407,7 +407,7 @@ void TestSharedEngineHeaderCheck(test::TestContext& ctx)
         CHECK_EQ(ctx, gccStale.size(), size_t(1));
         if (!gccStale.empty()) CHECK(ctx, gccStale.front().filename() == "Components.hpp");
     }
-    // Editor neu gebaut: nichts mehr veraltet, auch nicht die nur von der DLL genutzte krom.h.
+    // Editor neu gebaut: nichts mehr veraltet, auch nicht die nur von der DLL genutzte nyx.h.
     stale = app::ScriptModuleHost::FindStaleSharedHeaders(inputs, deps, "krom_scripts_P", build, source,
         now + std::chrono::seconds(1));
     CHECK(ctx, stale.empty());
@@ -445,7 +445,7 @@ void TestSharedEngineHeaderCache(test::TestContext& ctx)
     for (const auto& dir : {source / "include/ecs", project, build / "bin"}) fs::create_directories(dir);
     const auto shared = source / "include/ecs/Components.hpp";
     const auto projectHeader = project / "Probe.hpp";
-    const auto exe = build / "bin/krom_editor.exe";
+    const auto exe = build / "bin/nyxaith_editor.exe";
     for (const auto& file : {shared, projectHeader, exe, build / ".ninja_deps", build / "build.ninja"})
         std::ofstream(file) << "x";
     const auto exeTime = fs::file_time_type::clock::now() - std::chrono::seconds(60);
@@ -456,7 +456,7 @@ void TestSharedEngineHeaderCache(test::TestContext& ctx)
     const app::ScriptModuleHost::NinjaDependencyQuery query =
         [&](const fs::path& relativeExe, std::string& inputs, std::string& deps) {
             ++queries;
-            CHECK(ctx, relativeExe.generic_string() == "bin/krom_editor.exe");
+            CHECK(ctx, relativeExe.generic_string() == "bin/nyxaith_editor.exe");
             inputs = "CMakeFiles\\engine_core.dir\\src\\World.cpp.obj\r\n";
             deps =
                 "CMakeFiles/engine_core.dir/src/World.cpp.obj: #deps 1, deps mtime 1 (VALID)\n"

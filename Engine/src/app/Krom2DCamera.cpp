@@ -1,9 +1,9 @@
 // =============================================================================
 // KROM Engine - src/app/Krom2DCamera.cpp
-// Krom:: 2D camera (krom2d.h): a camera is 2D while it has a Camera2DComponent.
+// Nyx:: 2D camera (nyx2d.h): a camera is 2D while it has a Camera2DComponent.
 // The projection follows the window each frame (Update2DCameras).
 // =============================================================================
-#include "krom2d.h"
+#include "nyx2d.h"
 #include "KromEntityApi.hpp"
 #include "src/app/Krom2DSetup.hpp"
 
@@ -13,7 +13,7 @@
 
 #include <cmath>
 
-namespace Krom {
+namespace Nyx {
 
 namespace {
 
@@ -117,4 +117,4 @@ engine::math::Vec2 MouseVirtual()
 float MouseX2D() { return MouseVirtual().x; }
 float MouseY2D() { return MouseVirtual().y; }
 
-} // namespace Krom
+} // namespace Nyx

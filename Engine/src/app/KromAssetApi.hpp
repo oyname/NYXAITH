@@ -1,5 +1,5 @@
 #pragma once
-#include "krom.h"
+#include "nyx.h"
 #include "KromRuntimeMaterials.hpp"
 
 #include "addons/script/ScriptRegistry.hpp"
@@ -9,12 +9,12 @@
 #include "scene/BoundsSystem.hpp"
 #include "scene/TransformSystem.hpp"
 
-// Asset functions of the krom.h wrapper: loading meshes, textures and
-// materials, materials made through krom.h, assigning meshes and materials to
+// Asset functions of the nyx.h wrapper: loading meshes, textures and
+// materials, materials made through nyx.h, assigning meshes and materials to
 // entities, procedural meshes, and the model import (CreateEntityFromAsset,
 // PrintAssetTree). The module owns no state. The loaders and PrintAssetTree
 // only need the asset pipeline; everything else takes an AssetContext.
-namespace Krom::internal {
+namespace Nyx::internal {
 
 // References into the wrapper State; built per call, never stored.
 struct AssetContext
@@ -34,15 +34,15 @@ struct AssetContext
 };
 
 // The asset registry of the wrapper State (defined in KromWrapper.cpp). For
-// wrapper-internal tests that inspect CPU mesh data; not part of krom.h.
+// wrapper-internal tests that inspect CPU mesh data; not part of nyx.h.
 [[nodiscard]] engine::assets::AssetRegistry& GetWrapperAssetRegistry();
 
 // Entity with mesh and a matt code material (CreateMeshEntity, shader warm-up);
 // null if mesh is invalid.
 [[nodiscard]] LPENTITY CreateProceduralEntity(const AssetContext& ctx, LPMESH mesh, const char* name);
 
-// --- krom.h functions --------------------------------------------------------
-// Same behaviour as the krom.h functions of the same name; assetPipeline and
+// --- nyx.h functions --------------------------------------------------------
+// Same behaviour as the nyx.h functions of the same name; assetPipeline and
 // ctx.world may be null.
 
 [[nodiscard]] LPENTITY CreateEntityFromAsset(const AssetContext& ctx, const char* path, const char* name);
@@ -99,4 +99,4 @@ bool SetMaterialFromAsset(const AssetContext& ctx, LPENTITY entity, const char* 
 [[nodiscard]] LPENTITY CreateMeshEntity(const AssetContext& ctx, const MeshData& meshData);
 [[nodiscard]] LPENTITY CreateMesh(const AssetContext& ctx, const char* name);
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

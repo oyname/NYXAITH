@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace Krom::internal {
+namespace Nyx::internal {
 
 engine::renderer::EnvironmentHandle CreateEnvironmentFromHDR(const RenderApiContext& ctx,
                                                              const char* path,
@@ -24,7 +24,7 @@ engine::renderer::EnvironmentHandle CreateEnvironmentFromHDR(const RenderApiCont
     if (!path || !ctx.assetPipeline)
         return engine::renderer::EnvironmentHandle::Invalid();
 
-    const LPTEXTURE hdrTexture = Krom::LoadTexture(path);
+    const LPTEXTURE hdrTexture = Nyx::LoadTexture(path);
     if (!hdrTexture.IsValid())
         return engine::renderer::EnvironmentHandle::Invalid();
 
@@ -43,7 +43,7 @@ bool BakeReflectionProbe(const RenderApiContext& ctx, LPENTITY entity, const cha
 #ifndef KROM_NO_PROBES
     if (!ctx.world || !ctx.world->IsAlive(entity) || !ctx.render.probeRuntime)
     {
-        engine::Debug::LogError("krom.h: BakeReflectionProbe needs a live entity and the probe feature");
+        engine::Debug::LogError("nyx.h: BakeReflectionProbe needs a live entity and the probe feature");
         return false;
     }
     engine::ReflectionProbeComponent* probe = ctx.world->Get<engine::ReflectionProbeComponent>(entity);
@@ -61,7 +61,7 @@ bool BakeReflectionProbe(const RenderApiContext& ctx, LPENTITY entity, const cha
     if (!xf || !swapchain || !engine::addons::camera::BuildPrimaryRenderView(
             *ctx.world, swapchain->GetWidth(), swapchain->GetHeight(), view, ctx.cameraOptions))
     {
-        engine::Debug::LogError("krom.h: BakeReflectionProbe needs a main camera");
+        engine::Debug::LogError("nyx.h: BakeReflectionProbe needs a main camera");
         return false;
     }
 
@@ -81,7 +81,7 @@ bool BakeReflectionProbe(const RenderApiContext& ctx, LPENTITY entity, const cha
                                                         ctx.timing, view, *ctx.render.probeRuntime, request,
                                                         &ctx.jobSystem, &error))
         {
-            engine::Debug::LogError("krom.h: BakeReflectionProbe failed: %s", error.c_str());
+            engine::Debug::LogError("nyx.h: BakeReflectionProbe failed: %s", error.c_str());
             return false;
         }
     }
@@ -154,4 +154,4 @@ bool ShaderCompilesPending(const RenderApiContext& ctx)
         ctx.renderSystem.GetShaderRuntime().HasPendingShaderCompiles();
 }
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

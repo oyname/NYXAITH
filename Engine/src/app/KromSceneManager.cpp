@@ -40,7 +40,7 @@
 using engine::PathFromUtf8;
 using engine::PathToUtf8;
 
-namespace Krom::internal {
+namespace Nyx::internal {
 
 #ifdef KROM_APP_USE_WEB_PLATFORM
 // The browser never blocks a gameplay frame on network I/O.
@@ -90,7 +90,7 @@ static KromSceneData ParseKscene(const std::string& json)
         engine::serialization::JsonParser::Parse(json, err);
     if (!err.empty())
     {
-        engine::Debug::LogError("krom.h: kscene JSON-Fehler: %s", err.c_str());
+        engine::Debug::LogError("nyx.h: kscene JSON-Fehler: %s", err.c_str());
         return data;
     }
 
@@ -148,7 +148,7 @@ static KromSceneData ParseKscene(const std::string& json)
 
     if (HasLegacyKsceneEntities(root))
     {
-        engine::Debug::LogError("krom.h: kscene '%s' nutzt das alte Format (version %d) — "
+        engine::Debug::LogError("nyx.h: kscene '%s' nutzt das alte Format (version %d) — "
             "bitte im Editor neu bauen (Build)", data.name.c_str(), data.version);
         return data;
     }
@@ -306,7 +306,7 @@ void RegisterScriptSpawn(const SceneContext& ctx, LPENTITY owner, LPENTITY root)
     if (ctx.manager.persistentEntityIds.count(owner.value))
         MarkPersistentRecursive(ctx, root);
     else
-        engine::Debug::LogWarning("krom.h: Script-Spawn ohne besitzende Szene (owner=%u root=%u)",
+        engine::Debug::LogWarning("nyx.h: Script-Spawn ohne besitzende Szene (owner=%u root=%u)",
             owner.value, root.value);
 }
 
@@ -418,7 +418,7 @@ static bool LoadComponentSerializedScene(const SceneContext& ctx,
         deserializer.DeserializeFromJson(data.sourceJson);
     if (!result.success)
     {
-        engine::Debug::LogError("krom.h: serialized scene '%s' konnte nicht geladen werden: %s",
+        engine::Debug::LogError("nyx.h: serialized scene '%s' konnte nicht geladen werden: %s",
             data.name.c_str(), result.error.c_str());
         return false;
     }
@@ -447,7 +447,7 @@ static bool LoadComponentSerializedScene(const SceneContext& ctx,
             MarkPersistentRecursive(ctx, entity);
     }
 
-    engine::Debug::Log("krom.h: serialized scene '%s' geladen (%u entities, %u components)",
+    engine::Debug::Log("nyx.h: serialized scene '%s' geladen (%u entities, %u components)",
         data.name.c_str(), result.entitiesRead, result.componentsRead);
     return true;
 }
@@ -468,8 +468,8 @@ static void ApplySceneEnvironment(const SceneContext& ctx, const KromSceneData& 
     // blocking GPU work is needed here, including on asynchronous scene loads.
     // Missing scene fields must resolve to the editor's ambient defaults,
     // including after switching away from a scene with an explicit override.
-    if (!data.hasAmbientColor) ctx.cameraOptions.ambientColor = Krom::GraphicsConfig{}.ambientColor;
-    if (!data.hasAmbientIntensity) ctx.cameraOptions.ambientIntensity = Krom::GraphicsConfig{}.ambientIntensity;
+    if (!data.hasAmbientColor) ctx.cameraOptions.ambientColor = Nyx::GraphicsConfig{}.ambientColor;
+    if (!data.hasAmbientIntensity) ctx.cameraOptions.ambientIntensity = Nyx::GraphicsConfig{}.ambientIntensity;
     ctx.manager.environmentAsset = data.environmentEnableIBL ? data.environmentTexturePath : "";
     ++ctx.manager.environmentRevision;
 #else
@@ -490,7 +490,7 @@ static void ApplySceneEnvironment(const SceneContext& ctx, const KromSceneData& 
     // ── Environment-Textur laden ──────────────────────────────────────────────
     if (data.hasEnvironment && !data.environmentTexturePath.empty() && ctx.assetPipeline)
     {
-        const LPTEXTURE sourceTexture = Krom::LoadTexture(data.environmentTexturePath.c_str());
+        const LPTEXTURE sourceTexture = Nyx::LoadTexture(data.environmentTexturePath.c_str());
         if (sourceTexture.IsValid())
         {
             ctx.assetPipeline->UploadPendingGpuAssets();
@@ -512,19 +512,19 @@ static void ApplySceneEnvironment(const SceneContext& ctx, const KromSceneData& 
                 rs.SetActiveEnvironment(next);
                 if (prev.IsValid()) rs.DestroyEnvironment(prev);
 
-                engine::Debug::Log("krom.h: environment '%s' intensity=%.2f ibl=%s (von Game-Kamera)",
+                engine::Debug::Log("nyx.h: environment '%s' intensity=%.2f ibl=%s (von Game-Kamera)",
                     data.environmentTexturePath.c_str(), data.environmentIntensity,
                     gameCameraWantsSkybox ? "true" : "false");
             }
             else
             {
-                engine::Debug::LogWarning("krom.h: environment konnte nicht erstellt werden: %s",
+                engine::Debug::LogWarning("nyx.h: environment konnte nicht erstellt werden: %s",
                     data.environmentTexturePath.c_str());
             }
         }
         else
         {
-            engine::Debug::LogWarning("krom.h: environment-Textur nicht gefunden: %s",
+            engine::Debug::LogWarning("nyx.h: environment-Textur nicht gefunden: %s",
                 data.environmentTexturePath.c_str());
         }
     }
@@ -582,7 +582,7 @@ static LPSCENE LoadSceneFromData(const SceneContext& ctx, KromSceneData data, bo
         return NULL_SCENE;
     }
 
-    engine::Debug::Log("krom.h: scene '%s' geladen (%zu entities, persistent=%s)",
+    engine::Debug::Log("nyx.h: scene '%s' geladen (%zu entities, persistent=%s)",
         data.name.c_str(), record.rootEntities.size(),
         record.persistent ? "true" : "false");
 
@@ -602,7 +602,7 @@ static KromSceneData LoadKsceneFile(const std::filesystem::path& assetRoot,
     engine::platform::AssetInput file(resolved);
     if (!file)
     {
-        engine::Debug::LogError("krom.h: kscene file not found: %s",
+        engine::Debug::LogError("nyx.h: kscene file not found: %s",
             PathToUtf8(resolved).c_str());
         return KromSceneData{};
     }
@@ -612,7 +612,7 @@ static KromSceneData LoadKsceneFile(const std::filesystem::path& assetRoot,
 }
 
 // =============================================================================
-// Scene-Management (krom.h functions)
+// Scene-Management (nyx.h functions)
 // =============================================================================
 
 #ifdef KROM_APP_USE_WEB_PLATFORM
@@ -688,11 +688,11 @@ LPSCENE LoadScene(const SceneManagerState& manager, int sceneIndex)
     const size_t index = static_cast<size_t>(sceneIndex - 1);
     if (index >= manager.projectScenePaths.size())
     {
-        engine::Debug::LogError("krom.h: LoadScene(%d) out of range; project has %zu scenes",
+        engine::Debug::LogError("nyx.h: LoadScene(%d) out of range; project has %zu scenes",
             sceneIndex, manager.projectScenePaths.size());
         return NULL_SCENE;
     }
-    return Krom::LoadScene(manager.projectScenePaths[index].c_str());
+    return Nyx::LoadScene(manager.projectScenePaths[index].c_str());
 }
 
 int GetSceneCount(const SceneManagerState& manager)
@@ -717,11 +717,11 @@ LPSCENE LoadSceneAdditive(const SceneManagerState& manager, int sceneIndex)
     const size_t index = static_cast<size_t>(sceneIndex - 1);
     if (index >= manager.projectScenePaths.size())
     {
-        engine::Debug::LogError("krom.h: LoadSceneAdditive(%d) out of range; project has %zu scenes",
+        engine::Debug::LogError("nyx.h: LoadSceneAdditive(%d) out of range; project has %zu scenes",
             sceneIndex, manager.projectScenePaths.size());
         return NULL_SCENE;
     }
-    return Krom::LoadSceneAdditive(manager.projectScenePaths[index].c_str());
+    return Nyx::LoadSceneAdditive(manager.projectScenePaths[index].c_str());
 }
 
 LPSCENE LoadSceneAsync(const SceneContext& ctx, const char* path)
@@ -748,7 +748,7 @@ LPSCENE LoadSceneAsync(const SceneContext& ctx, const char* path)
         engine::platform::AssetInput file(resolved);
         if (!file)
         {
-            engine::Debug::LogError("krom.h: LoadSceneAsync: Datei nicht gefunden: %s",
+            engine::Debug::LogError("nyx.h: LoadSceneAsync: Datei nicht gefunden: %s",
                 resolvedStr.c_str());
             return KromSceneData{};
         }
@@ -757,7 +757,7 @@ LPSCENE LoadSceneAsync(const SceneContext& ctx, const char* path)
         return ParseKscene(json);
     }).share();
 
-    engine::Debug::Log("krom.h: LoadSceneAsync gestartet: %s", path);
+    engine::Debug::Log("nyx.h: LoadSceneAsync gestartet: %s", path);
     return LPSCENE{sceneId};
 #endif
 }
@@ -824,7 +824,7 @@ bool ActivateScene(const SceneContext& ctx, LPSCENE scene)
         return false;
     }
 
-    engine::Debug::Log("krom.h: scene '%s' aktiviert (%zu entities)",
+    engine::Debug::Log("nyx.h: scene '%s' aktiviert (%zu entities)",
         data.name.c_str(), record.rootEntities.size());
     return true;
 }
@@ -887,4 +887,4 @@ LPENTITY FindEntityInScene(const SceneContext& ctx, LPSCENE scene, const char* n
     return found;
 }
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

@@ -28,7 +28,7 @@ using engine::PathFromUtf8;
 using engine::PathToGenericUtf8;
 using engine::PathToUtf8;
 
-namespace Krom::internal {
+namespace Nyx::internal {
 
 void GenerateMissingNormals(engine::assets::SubMeshData& submesh)
 {
@@ -144,7 +144,7 @@ engine::MaterialHandle CreateRuntimeLitMaterialFromAssets(const RuntimeMaterialC
 {
     if (mesh.submeshes.empty())
     {
-        engine::Debug::LogError("krom.h: runtime material '%s' cannot be created because mesh has no submeshes",
+        engine::Debug::LogError("nyx.h: runtime material '%s' cannot be created because mesh has no submeshes",
             name ? name : "KromRuntimeLit");
         return engine::MaterialHandle::Invalid();
     }
@@ -160,7 +160,7 @@ engine::MaterialHandle CreateRuntimeLitMaterialFromAssets(const RuntimeMaterialC
     // The skinned lit layout requires tangents; models often ship without them.
     if (skinned && !EnsureTangentsForPbr(mesh))
     {
-        engine::Debug::LogError("krom.h: skinned material '%s' requires tangents", name ? name : "KromRuntimeLit");
+        engine::Debug::LogError("nyx.h: skinned material '%s' requires tangents", name ? name : "KromRuntimeLit");
         return engine::MaterialHandle::Invalid();
     }
     const char* vsPath = skinned ? "skinned_lit.vs.hlsl" : "lit.vs.hlsl";
@@ -173,7 +173,7 @@ engine::MaterialHandle CreateRuntimeLitMaterialFromAssets(const RuntimeMaterialC
     const engine::ShaderHandle shadow = LoadEngineShader(ctx, shadowPath, engine::assets::ShaderStage::Vertex);
     if (!vs.IsValid() || !fs.IsValid() || !shadow.IsValid())
     {
-        engine::Debug::LogError("krom.h: failed to load runtime lit shaders vs='%s' fs='%s' shadow='%s'",
+        engine::Debug::LogError("nyx.h: failed to load runtime lit shaders vs='%s' fs='%s' shadow='%s'",
             vsPath, fsPath, shadowPath);
         return engine::MaterialHandle::Invalid();
     }
@@ -189,7 +189,7 @@ engine::MaterialHandle CreateRuntimeLitMaterialFromAssets(const RuntimeMaterialC
         engine::assets::ResolveVertexLayout(contract, mesh.submeshes[0], &layoutError);
     if (layout.attributes.empty())
     {
-        engine::Debug::LogError("krom.h: vertex layout resolution failed for '%s': %s",
+        engine::Debug::LogError("nyx.h: vertex layout resolution failed for '%s': %s",
             name ? name : "<material>", layoutError.c_str());
         return engine::MaterialHandle::Invalid();
     }
@@ -247,7 +247,7 @@ engine::MaterialHandle CreateRuntimeLitMaterialFromAssets(const RuntimeMaterialC
         engine::renderer::lit::LitMaterial::Register(ctx.materialSystem, info);
     if (!handle.IsValid())
     {
-        engine::Debug::LogError("krom.h: failed to register runtime lit material '%s'",
+        engine::Debug::LogError("nyx.h: failed to register runtime lit material '%s'",
             name ? name : "KromRuntimeLit");
         return handle;
     }
@@ -381,12 +381,12 @@ static void ReflectCustomShaderBindings(const RuntimeMaterialContext& ctx,
     const engine::assets::ShaderTargetProfile target = device->GetShaderTargetProfile();
     std::string error;
     if (!engine::renderer::ReflectProgramTextureBindings(*vsAsset, *fsAsset, target, info.textureBindingOverrides, &error))
-        engine::Debug::LogWarning("krom.h: texture register reflection failed for '%s' (%s), custom textures use name/order slots",
+        engine::Debug::LogWarning("nyx.h: texture register reflection failed for '%s' (%s), custom textures use name/order slots",
                                   info.name.c_str(), error.c_str());
     if (!engine::renderer::ReflectProgramConstantBuffer(*vsAsset, *fsAsset, target,
                                                         "PerMaterial", engine::renderer::CBSlots::PerMaterial,
                                                         info.perMaterialReflection, &error))
-        engine::Debug::LogWarning("krom.h: PerMaterial reflection failed for '%s' (%s), packing parameters in fixed order",
+        engine::Debug::LogWarning("nyx.h: PerMaterial reflection failed for '%s' (%s), packing parameters in fixed order",
                                   info.name.c_str(), error.c_str());
 }
 
@@ -410,7 +410,7 @@ static engine::MaterialHandle CreateRuntimeUnlitMaterialFromAssets(const Runtime
         mesh.submeshes[0], &layoutError);
     if (layout.attributes.empty())
     {
-        Debug::LogError("krom.h: unlit/custom vertex layout failed for '%s': %s",
+        Debug::LogError("nyx.h: unlit/custom vertex layout failed for '%s': %s",
                         name ? name : "<material>", layoutError.c_str());
         return MaterialHandle::Invalid();
     }
@@ -425,7 +425,7 @@ static engine::MaterialHandle CreateRuntimeUnlitMaterialFromAssets(const Runtime
     }
     if (!vs.IsValid() || !fs.IsValid())
     {
-        Debug::LogError("krom.h: failed to load unlit/custom shaders for '%s'",
+        Debug::LogError("nyx.h: failed to load unlit/custom shaders for '%s'",
                         name ? name : "<material>");
         return MaterialHandle::Invalid();
     }
@@ -511,7 +511,7 @@ static engine::MaterialHandle CreateRuntimeCustomMaterialFromAssets(const Runtim
         fs = LoadRuntimeShader(ctx, asset.fragmentShaderPath, engine::assets::ShaderStage::Fragment);
     if (!vs.IsValid() || !fs.IsValid())
     {
-        engine::Debug::LogError("krom.h: custom material '%s' missing shaders (vs='%s', fs='%s')",
+        engine::Debug::LogError("nyx.h: custom material '%s' missing shaders (vs='%s', fs='%s')",
                                 name ? name : "<material>",
                                 asset.vertexShaderPath.c_str(),
                                 asset.fragmentShaderPath.c_str());
@@ -533,7 +533,7 @@ static engine::MaterialHandle CreateRuntimePbrMaterialFromAssets(const RuntimeMa
     using namespace engine;
     if (!EnsureTangentsForPbr(mesh))
     {
-        Debug::LogError("krom.h: PBR material requires tangents");
+        Debug::LogError("nyx.h: PBR material requires tangents");
         return MaterialHandle::Invalid();
     }
 
@@ -545,7 +545,7 @@ static engine::MaterialHandle CreateRuntimePbrMaterialFromAssets(const RuntimeMa
         mesh.submeshes[0], &layoutError);
     if (layout.attributes.empty())
     {
-        Debug::LogError("krom.h: PBR vertex layout failed: %s", layoutError.c_str());
+        Debug::LogError("nyx.h: PBR vertex layout failed: %s", layoutError.c_str());
         return MaterialHandle::Invalid();
     }
 
@@ -561,7 +561,7 @@ static engine::MaterialHandle CreateRuntimePbrMaterialFromAssets(const RuntimeMa
     const ShaderHandle shadowFs = LoadEngineShader(ctx, shadowFsPath, assets::ShaderStage::Fragment);
     if (!vs.IsValid() || !fs.IsValid() || !shadow.IsValid())
     {
-        Debug::LogError("krom.h: failed to load PBR shaders vs='%s' fs='%s' shadow='%s'",
+        Debug::LogError("nyx.h: failed to load PBR shaders vs='%s' fs='%s' shadow='%s'",
             vsPath, fsPath, shadowPath);
         return MaterialHandle::Invalid();
     }
@@ -667,7 +667,7 @@ void ResolveRuntimeMaterialBindings(const RuntimeMaterialContext& ctx, std::span
             {
                 const auto* name = ctx.world->Get<engine::NameComponent>(entity);
                 engine::Debug::LogWarning(
-                    "krom.h: Entity '%s' hat MeshComponent ohne meshAssetPath; "
+                    "nyx.h: Entity '%s' hat MeshComponent ohne meshAssetPath; "
                     "alte meshHandle-Werte koennen in der Runtime nicht neu geladen werden",
                     name ? name->name.c_str() : "<unnamed>");
             }
@@ -688,7 +688,7 @@ void ResolveRuntimeMaterialBindings(const RuntimeMaterialContext& ctx, std::span
             !IsImportedMaterialKey(material->materialAssetPath, material->materialOverrideSource))
         {
             const LPMATERIAL assetMaterial = material->materialOverrideSource.empty()
-                ? Krom::LoadMaterial(material->materialAssetPath.c_str())
+                ? Nyx::LoadMaterial(material->materialAssetPath.c_str())
                 : ctx.assetPipeline->LoadMaterialSource(material->materialOverrideSource);
             if (assetMaterial.IsValid())
                 material->material = RealizeMaterialForEntity(ctx, entity, assetMaterial);
@@ -701,7 +701,7 @@ void ResolveRuntimeMaterialBindings(const RuntimeMaterialContext& ctx, std::span
                 continue;
 
             const LPMATERIAL assetMaterial = slot.materialOverrideSource.empty()
-                ? Krom::LoadMaterial(slot.materialAssetPath.c_str())
+                ? Nyx::LoadMaterial(slot.materialAssetPath.c_str())
                 : ctx.assetPipeline->LoadMaterialSource(slot.materialOverrideSource);
             if (assetMaterial.IsValid())
                 slot.material = RealizeMaterialForEntity(ctx, entity, assetMaterial);
@@ -1015,7 +1015,7 @@ void ApplyImportedMaterialKeysForEntity(const RuntimeMaterialContext& ctx,
     // One error per unresolvable key and scene load.
     const auto report = [&](const std::string& key, const std::string& reason) {
         if (cache.reportedKeys.insert(key).second)
-            engine::Debug::LogError("krom.h: scene material '%s' could not be resolved: %s; "
+            engine::Debug::LogError("nyx.h: scene material '%s' could not be resolved: %s; "
                                     "the default material is used", key.c_str(), reason.c_str());
     };
 
@@ -1212,4 +1212,4 @@ LPMATERIAL BuildPbrCodeMaterial(const RuntimeMaterialContext& ctx, const PBR& pb
     return ctx.assetRegistry.materials.Add(std::move(asset));
 }
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

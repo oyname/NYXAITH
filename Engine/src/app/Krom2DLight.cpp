@@ -1,9 +1,9 @@
 // =============================================================================
 // KROM Engine - src/app/Krom2DLight.cpp
-// Krom:: 2D light (krom2d.h): entities with a Light2DComponent. Radius and
+// Nyx:: 2D light (nyx2d.h): entities with a Light2DComponent. Radius and
 // height in virtual pixels of the main 2D camera, colours 0..255 (sRGB).
 // =============================================================================
-#include "krom2d.h"
+#include "nyx2d.h"
 #include "KromEntityApi.hpp"
 #include "src/app/Krom2DSetup.hpp"
 
@@ -13,7 +13,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace Krom {
+namespace Nyx {
 
 namespace {
 
@@ -131,4 +131,4 @@ bool ShadowCaster(LPENTITY entity, bool enabled, bool selfShadow)
     return true;
 }
 
-} // namespace Krom
+} // namespace Nyx

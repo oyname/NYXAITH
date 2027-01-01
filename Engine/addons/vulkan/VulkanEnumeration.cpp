@@ -10,7 +10,7 @@ std::vector<AdapterInfo> VulkanDevice::EnumerateAdaptersImpl()
 
     VkInstance instance = VK_NULL_HANDLE;
     VkApplicationInfo appInfo{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
-    appInfo.pApplicationName = "KROM Vulkan Enumeration";
+    appInfo.pApplicationName = "NYXAITH Vulkan Enumeration";
     appInfo.apiVersion = VK_API_VERSION_1_2;
 
     VkInstanceCreateInfo ci{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };

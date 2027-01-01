@@ -1,6 +1,6 @@
-# KROM ENGINE API OVERVIEW
+# NYXAITH ENGINE API OVERVIEW
 
-This document provides a high-level overview of how to use the KROM ENGINE API.
+This document provides a high-level overview of how to use the NYXAITH ENGINE API.
 
 It focuses on the practical engine path, the main objects you interact with, and the minimal steps required to get a scene on screen.
 
@@ -52,7 +52,7 @@ The short version is:
 5. set up materials, camera and renderable entities
 6. produce a `RenderView` and call `Tick(...)` every frame
 
-> **Why steps 1 and 2 come first.** KROM is AddOn-based. The renderer extracts and
+> **Why steps 1 and 2 come first.** NYXAITH is AddOn-based. The renderer extracts and
 > renders **only** what registered features and component metas describe. Skip them and
 > `Tick(...)` runs successfully but produces an empty frame. Features must be registered
 > before `Initialize`; registering one afterwards fails (see Section 11).
@@ -65,7 +65,7 @@ This document answers one practical question:
 
 **How do you use the engine to create a window, set up rendering, build a scene, and run frames?**
 
-KROM can be approached in two ways:
+NYXAITH can be approached in two ways:
 
 1. **Direct engine path**
    - explicit setup of platform, window and renderer
@@ -74,9 +74,9 @@ KROM can be approached in two ways:
    - intended for real engine usage, custom setup and advanced work
 
 2. **Simplified entry path**
-   - the `Krom::` wrapper (`include/krom.h`, implemented in `src/app/KromWrapper.cpp`)
+   - the `Nyx::` wrapper (`include/nyx.h`, implemented in `src/app/KromWrapper.cpp`)
      wraps common setup steps, including component and feature registration
-     (`Krom::Graphics(...)` opens the window and sets up the full feature set)
+     (`Nyx::Graphics(...)` opens the window and sets up the full feature set)
    - reduces boilerplate
    - intended for quick demos and onboarding; the samples in `examples/` use it
 
@@ -256,7 +256,7 @@ if (!platform.Initialize())
 platform::WindowDesc windowDesc{};
 windowDesc.width  = 1280u;
 windowDesc.height = 720u;
-windowDesc.title  = "KROM";
+windowDesc.title  = "NYXAITH";
 
 const auto backend = renderer::DeviceFactory::BackendType::DirectX11;   // or Vulkan
 if (!loop.Initialize(backend, platform, windowDesc))   // eventBus / deviceDesc optional
@@ -536,6 +536,6 @@ The practical usage path is:
 
 The important point is simple:
 
-**You use KROM by registering your components and features, building scene state, and running the frame loop.**
+**You use NYXAITH by registering your components and features, building scene state, and running the frame loop.**
 
 You do not work in an immediate-mode rendering style.

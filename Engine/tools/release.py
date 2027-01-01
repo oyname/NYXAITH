@@ -318,7 +318,7 @@ def pack(source, out, kind, sdk):
                 continue
             if kind == "editor" and rel.parts[0] == "Examples":
                 continue
-            if (kind == "sdk" and re.fullmatch(r"krom_editor_(dx11|dx12|vulkan)\.exe", p.name)):
+            if (kind == "sdk" and re.fullmatch(r"nyxaith_editor_(dx11|dx12|vulkan)\.exe", p.name)):
                 continue
             check_package_file(p, rel)
             files.append((p, rel))
@@ -331,7 +331,7 @@ def pack(source, out, kind, sdk):
             required.update({"Examples/addons/SceneMeter/SceneMeter.cpp", "Examples/addons/EDITOR_PACKAGES.md"})
         if kind == "editor":
             # The editor requires the SDK to build and export projects.
-            required.update(f"bin/krom_editor_{api}.exe" for api in ("dx11", "dx12", "vulkan"))
+            required.update(f"bin/nyxaith_editor_{api}.exe" for api in ("dx11", "dx12", "vulkan"))
         if required - names:
             raise ValueError(f"Incomplete package: {required-names}")
     else:

@@ -1,10 +1,10 @@
-// Opt-in integration test of the krom.h scene functions against the real runtime:
+// Opt-in integration test of the nyx.h scene functions against the real runtime:
 // async loading (LoadSceneAsync, IsSceneReady, ActivateScene), persistent
 // entities and scenes across LoadScene/UnloadAll, UnloadScene of an additive
 // scene, FindEntityInScene, project scene indices, and a DemoProject scene
 // followed by a few frames. Start from the repository directory; the DX11
 // window stays hidden.
-#include "krom.h"
+#include "nyx.h"
 #include "addons/mesh_renderer/MeshRendererComponents.hpp"
 #include "core/Debug.hpp"
 #include "core/PathUtf8.hpp"
@@ -97,7 +97,7 @@ int CapturedErrorWith(const char* text, const char* text2 = nullptr)
 
 const engine::MaterialComponent* MaterialComponentOf(LPENTITY entity)
 {
-    return Krom::GetComponent<engine::MaterialComponent>(entity);
+    return Nyx::GetComponent<engine::MaterialComponent>(entity);
 }
 
 LPMATERIAL ComponentMaterialOf(LPENTITY entity)
@@ -139,19 +139,19 @@ int main()
     };
 
     // The project gives the scene order (LoadScene(int), GetSceneCount) and the asset root.
-    check(Krom::GetSceneCount() == 0, "no project scenes before LoadProject");
-    check(Krom::LoadProject(engine::PathToUtf8(sourceRoot / "../Examples/projects/DemoProject").c_str()), "LoadProject DemoProject");
-    check(Krom::GetSceneCount() == 7, "GetSceneCount is the project scene order");
+    check(Nyx::GetSceneCount() == 0, "no project scenes before LoadProject");
+    check(Nyx::LoadProject(engine::PathToUtf8(sourceRoot / "../Examples/projects/DemoProject").c_str()), "LoadProject DemoProject");
+    check(Nyx::GetSceneCount() == 7, "GetSceneCount is the project scene order");
 
-    Krom::GraphicsConfig config{};
-    config.backend = Krom::Renderer::DX11;
+    Nyx::GraphicsConfig config{};
+    config.backend = Nyx::Renderer::DX11;
     config.visible = false;
     config.audioDevice = false;
     config.enableForwardPlus = false;
     config.enableGtao = false;
     config.width = 64;
     config.height = 64;
-    if (!Krom::Graphics(config))
+    if (!Nyx::Graphics(config))
         return 2;
 
     const std::string pathA = engine::PathToUtf8(WriteFixture(tempDir, "a.kscene", SceneJson("A", false, {"AOwner", "AOther"})));
@@ -160,98 +160,98 @@ int main()
     const std::string pathMissing = engine::PathToUtf8(tempDir / "missing.kscene");
 
     // --- FindEntityInScene and additive load/unload ---------------------------
-    const LPSCENE a = Krom::LoadScene(pathA.c_str());
-    const LPENTITY aOwner = Krom::FindEntityInScene(a, "AOwner");
-    const LPENTITY aOther = Krom::FindEntityInScene(a, "AOther");
+    const LPSCENE a = Nyx::LoadScene(pathA.c_str());
+    const LPENTITY aOwner = Nyx::FindEntityInScene(a, "AOwner");
+    const LPENTITY aOther = Nyx::FindEntityInScene(a, "AOther");
     check(a.IsValid() && aOwner.IsValid() && aOther.IsValid(), "LoadScene finds both entities of the scene");
-    check(!Krom::FindEntityInScene(a, "BOnly").IsValid(), "FindEntityInScene: unknown name is not found");
-    check(!Krom::FindEntityInScene(a, nullptr).IsValid(), "FindEntityInScene: null name");
-    check(!Krom::FindEntityInScene(LPSCENE{999999u}, "AOwner").IsValid(), "FindEntityInScene: unknown scene");
-    check(Krom::ActivateScene(a), "ActivateScene of a synchronously loaded scene is a no-op (true)");
-    check(Krom::IsSceneReady(a), "IsSceneReady of a synchronously loaded scene");
+    check(!Nyx::FindEntityInScene(a, "BOnly").IsValid(), "FindEntityInScene: unknown name is not found");
+    check(!Nyx::FindEntityInScene(a, nullptr).IsValid(), "FindEntityInScene: null name");
+    check(!Nyx::FindEntityInScene(LPSCENE{999999u}, "AOwner").IsValid(), "FindEntityInScene: unknown scene");
+    check(Nyx::ActivateScene(a), "ActivateScene of a synchronously loaded scene is a no-op (true)");
+    check(Nyx::IsSceneReady(a), "IsSceneReady of a synchronously loaded scene");
 
-    const LPSCENE b = Krom::LoadSceneAdditive(pathB.c_str());
-    const LPENTITY bOnly = Krom::FindEntityInScene(b, "BOnly");
+    const LPSCENE b = Nyx::LoadSceneAdditive(pathB.c_str());
+    const LPENTITY bOnly = Nyx::FindEntityInScene(b, "BOnly");
     check(b.IsValid() && bOnly.IsValid(), "LoadSceneAdditive loads the second scene");
-    check(Krom::IsAlive(aOwner) && Krom::IsAlive(aOther), "additive load keeps the first scene");
-    check(!Krom::FindEntityInScene(b, "AOwner").IsValid(), "FindEntityInScene only searches its own scene");
-    Krom::UnloadScene(b);
-    check(!Krom::IsAlive(bOnly), "UnloadScene removes the additive scene");
-    check(Krom::IsAlive(aOwner) && Krom::FindEntityInScene(a, "AOwner") == aOwner, "UnloadScene of the additive scene leaves the first scene intact");
-    check(!Krom::FindEntityInScene(b, "BOnly").IsValid() && !Krom::IsSceneReady(b), "unloaded scene handle is gone");
+    check(Nyx::IsAlive(aOwner) && Nyx::IsAlive(aOther), "additive load keeps the first scene");
+    check(!Nyx::FindEntityInScene(b, "AOwner").IsValid(), "FindEntityInScene only searches its own scene");
+    Nyx::UnloadScene(b);
+    check(!Nyx::IsAlive(bOnly), "UnloadScene removes the additive scene");
+    check(Nyx::IsAlive(aOwner) && Nyx::FindEntityInScene(a, "AOwner") == aOwner, "UnloadScene of the additive scene leaves the first scene intact");
+    check(!Nyx::FindEntityInScene(b, "BOnly").IsValid() && !Nyx::IsSceneReady(b), "unloaded scene handle is gone");
 
     // --- LoadSceneAsync + IsSceneReady + ActivateScene ------------------------
-    const LPSCENE asyncScene = Krom::LoadSceneAsync(pathB.c_str());
+    const LPSCENE asyncScene = Nyx::LoadSceneAsync(pathB.c_str());
     check(asyncScene.IsValid(), "LoadSceneAsync returns a handle");
-    check(!Krom::FindEntityInScene(asyncScene, "BOnly").IsValid(), "async scene has no entities before ActivateScene");
+    check(!Nyx::FindEntityInScene(asyncScene, "BOnly").IsValid(), "async scene has no entities before ActivateScene");
     bool ready = false;
     for (int i = 0; i < 500 && !ready; ++i)
     {
-        ready = Krom::IsSceneReady(asyncScene);
+        ready = Nyx::IsSceneReady(asyncScene);
         if (!ready) std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     check(ready, "IsSceneReady becomes true");
-    check(!Krom::FindEntityInScene(asyncScene, "BOnly").IsValid(), "ready scene still has no entities before ActivateScene");
-    check(Krom::ActivateScene(asyncScene), "ActivateScene of the async scene");
-    const LPENTITY asyncBOnly = Krom::FindEntityInScene(asyncScene, "BOnly");
-    check(asyncBOnly.IsValid() && Krom::IsAlive(asyncBOnly), "activated async scene has its entity");
-    check(Krom::IsAlive(aOwner), "ActivateScene is additive");
-    check(Krom::ActivateScene(asyncScene) && Krom::IsSceneReady(asyncScene), "second ActivateScene is a no-op");
+    check(!Nyx::FindEntityInScene(asyncScene, "BOnly").IsValid(), "ready scene still has no entities before ActivateScene");
+    check(Nyx::ActivateScene(asyncScene), "ActivateScene of the async scene");
+    const LPENTITY asyncBOnly = Nyx::FindEntityInScene(asyncScene, "BOnly");
+    check(asyncBOnly.IsValid() && Nyx::IsAlive(asyncBOnly), "activated async scene has its entity");
+    check(Nyx::IsAlive(aOwner), "ActivateScene is additive");
+    check(Nyx::ActivateScene(asyncScene) && Nyx::IsSceneReady(asyncScene), "second ActivateScene is a no-op");
 
     // ActivateScene without waiting for IsSceneReady blocks until parsing is done.
-    const LPSCENE asyncDirect = Krom::LoadSceneAsync(pathB.c_str());
-    check(Krom::ActivateScene(asyncDirect) && Krom::FindEntityInScene(asyncDirect, "BOnly").IsValid(),
+    const LPSCENE asyncDirect = Nyx::LoadSceneAsync(pathB.c_str());
+    check(Nyx::ActivateScene(asyncDirect) && Nyx::FindEntityInScene(asyncDirect, "BOnly").IsValid(),
           "ActivateScene right after LoadSceneAsync waits for the load");
-    Krom::UnloadScene(asyncDirect);
+    Nyx::UnloadScene(asyncDirect);
 
-    const LPSCENE asyncMissing = Krom::LoadSceneAsync(pathMissing.c_str());
+    const LPSCENE asyncMissing = Nyx::LoadSceneAsync(pathMissing.c_str());
     bool missingReady = false;
     for (int i = 0; i < 500 && !missingReady; ++i)
     {
-        missingReady = Krom::IsSceneReady(asyncMissing);
+        missingReady = Nyx::IsSceneReady(asyncMissing);
         if (!missingReady) std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     check(missingReady, "async load of a missing file finishes");
-    check(!Krom::ActivateScene(asyncMissing), "ActivateScene of a missing file fails");
-    check(!Krom::IsSceneReady(asyncMissing), "failed async scene is removed");
-    check(!Krom::LoadScene(pathMissing.c_str()).IsValid(), "LoadScene of a missing file fails");
+    check(!Nyx::ActivateScene(asyncMissing), "ActivateScene of a missing file fails");
+    check(!Nyx::IsSceneReady(asyncMissing), "failed async scene is removed");
+    check(!Nyx::LoadScene(pathMissing.c_str()).IsValid(), "LoadScene of a missing file fails");
 
     // --- SetPersistent / SetScenePersistent -----------------------------------
-    Krom::SetPersistent(aOther);
-    const LPSCENE b2 = Krom::LoadScene(pathB.c_str());   // exclusive switch
-    const LPENTITY b2Only = Krom::FindEntityInScene(b2, "BOnly");
-    check(!Krom::IsAlive(aOwner), "exclusive LoadScene removes non-persistent entities");
-    check(!Krom::IsAlive(asyncBOnly), "exclusive LoadScene removes the activated async scene");
-    check(Krom::IsAlive(aOther), "SetPersistent entity survives LoadScene");
+    Nyx::SetPersistent(aOther);
+    const LPSCENE b2 = Nyx::LoadScene(pathB.c_str());   // exclusive switch
+    const LPENTITY b2Only = Nyx::FindEntityInScene(b2, "BOnly");
+    check(!Nyx::IsAlive(aOwner), "exclusive LoadScene removes non-persistent entities");
+    check(!Nyx::IsAlive(asyncBOnly), "exclusive LoadScene removes the activated async scene");
+    check(Nyx::IsAlive(aOther), "SetPersistent entity survives LoadScene");
     check(b2Only.IsValid(), "exclusive LoadScene loads the new scene");
 
-    Krom::SetScenePersistent(b2);
-    const LPSCENE a2 = Krom::LoadScene(pathA.c_str());
-    const LPENTITY a2Owner = Krom::FindEntityInScene(a2, "AOwner");
-    check(Krom::IsAlive(b2Only), "SetScenePersistent scene survives LoadScene");
-    check(Krom::FindEntityInScene(b2, "BOnly") == b2Only, "persistent scene keeps its handle");
-    check(Krom::IsAlive(aOther), "persistent entity survives a second LoadScene");
+    Nyx::SetScenePersistent(b2);
+    const LPSCENE a2 = Nyx::LoadScene(pathA.c_str());
+    const LPENTITY a2Owner = Nyx::FindEntityInScene(a2, "AOwner");
+    check(Nyx::IsAlive(b2Only), "SetScenePersistent scene survives LoadScene");
+    check(Nyx::FindEntityInScene(b2, "BOnly") == b2Only, "persistent scene keeps its handle");
+    check(Nyx::IsAlive(aOther), "persistent entity survives a second LoadScene");
 
-    const LPSCENE p = Krom::LoadSceneAdditive(pathP.c_str());
-    const LPENTITY pEntity = Krom::FindEntityInScene(p, "PEntity");
+    const LPSCENE p = Nyx::LoadSceneAdditive(pathP.c_str());
+    const LPENTITY pEntity = Nyx::FindEntityInScene(p, "PEntity");
     check(pEntity.IsValid(), "scene file marked persistent loads");
 
-    Krom::UnloadAll();
-    check(!Krom::IsAlive(a2Owner), "UnloadAll removes the non-persistent scene");
-    check(!Krom::FindEntityInScene(a2, "AOwner").IsValid(), "UnloadAll drops the non-persistent scene handle");
-    check(Krom::IsAlive(b2Only), "SetScenePersistent scene survives UnloadAll");
-    check(Krom::IsAlive(pEntity), "persistent scene file survives UnloadAll");
-    check(Krom::IsAlive(aOther), "SetPersistent entity survives UnloadAll");
+    Nyx::UnloadAll();
+    check(!Nyx::IsAlive(a2Owner), "UnloadAll removes the non-persistent scene");
+    check(!Nyx::FindEntityInScene(a2, "AOwner").IsValid(), "UnloadAll drops the non-persistent scene handle");
+    check(Nyx::IsAlive(b2Only), "SetScenePersistent scene survives UnloadAll");
+    check(Nyx::IsAlive(pEntity), "persistent scene file survives UnloadAll");
+    check(Nyx::IsAlive(aOther), "SetPersistent entity survives UnloadAll");
 
     // --- Project scene index --------------------------------------------------
-    check(!Krom::LoadScene(0).IsValid() && !Krom::LoadScene(Krom::GetSceneCount() + 1).IsValid(),
+    check(!Nyx::LoadScene(0).IsValid() && !Nyx::LoadScene(Nyx::GetSceneCount() + 1).IsValid(),
           "LoadScene(int) rejects indices out of range");
-    check(!Krom::LoadSceneAdditive(0).IsValid(), "LoadSceneAdditive(int) rejects index 0");
+    check(!Nyx::LoadSceneAdditive(0).IsValid(), "LoadSceneAdditive(int) rejects index 0");
 
     // --- Scene materials given as sub-asset keys of an imported model ----------
     // Dragon.glb: mesh 0 has three submeshes (materials 0, 1, 2), mesh 1 has one
-    // submesh (material 3). Krom::PrintAssetTree lists the model's materials.
-    check(Krom::PrintAssetTree("Models/Dragon.glb"), "PrintAssetTree of Dragon.glb");
+    // submesh (material 3). Nyx::PrintAssetTree lists the model's materials.
+    check(Nyx::PrintAssetTree("Models/Dragon.glb"), "PrintAssetTree of Dragon.glb");
     const std::string pathSub = engine::PathToUtf8(WriteFixture(tempDir, "sub.kscene", MeshSceneJson("Sub", {
         {"A_NoMaterial",   "Models/Dragon.glb#mesh/1", nullptr, {}},
         {"B_OwnKey",       "Models/Dragon.glb#mesh/1", "Models/Dragon.glb#material/3", {}},
@@ -267,21 +267,21 @@ int main()
     })));
     g_capturedErrors.clear();
     g_capturing = true;
-    const LPSCENE sub = Krom::LoadScene(pathSub.c_str());
+    const LPSCENE sub = Nyx::LoadScene(pathSub.c_str());
     g_capturing = false;
     for (const std::string& line : g_capturedErrors)
         std::printf("INFO: sub-asset scene error: %s\n", line.c_str());
-    const LPENTITY subA = Krom::FindEntityInScene(sub, "A_NoMaterial");
-    const LPENTITY subB = Krom::FindEntityInScene(sub, "B_OwnKey");
-    const LPENTITY subB2 = Krom::FindEntityInScene(sub, "B2_OtherKey");
-    const LPENTITY subC = Krom::FindEntityInScene(sub, "C_SlotOverride");
-    const LPENTITY subD = Krom::FindEntityInScene(sub, "D_OutOfRange");
-    const LPENTITY subD2 = Krom::FindEntityInScene(sub, "D2_OutOfRange");
-    const LPENTITY subE = Krom::FindEntityInScene(sub, "E_MissingModel");
-    const LPENTITY subE2 = Krom::FindEntityInScene(sub, "E2_MissingModel");
-    const LPENTITY subF = Krom::FindEntityInScene(sub, "F_NoMaterials");
-    const LPENTITY subG = Krom::FindEntityInScene(sub, "G_MultiNoMat");
-    const LPENTITY subH = Krom::FindEntityInScene(sub, "H_MultiKey");
+    const LPENTITY subA = Nyx::FindEntityInScene(sub, "A_NoMaterial");
+    const LPENTITY subB = Nyx::FindEntityInScene(sub, "B_OwnKey");
+    const LPENTITY subB2 = Nyx::FindEntityInScene(sub, "B2_OtherKey");
+    const LPENTITY subC = Nyx::FindEntityInScene(sub, "C_SlotOverride");
+    const LPENTITY subD = Nyx::FindEntityInScene(sub, "D_OutOfRange");
+    const LPENTITY subD2 = Nyx::FindEntityInScene(sub, "D2_OutOfRange");
+    const LPENTITY subE = Nyx::FindEntityInScene(sub, "E_MissingModel");
+    const LPENTITY subE2 = Nyx::FindEntityInScene(sub, "E2_MissingModel");
+    const LPENTITY subF = Nyx::FindEntityInScene(sub, "F_NoMaterials");
+    const LPENTITY subG = Nyx::FindEntityInScene(sub, "G_MultiNoMat");
+    const LPENTITY subH = Nyx::FindEntityInScene(sub, "H_MultiKey");
     check(sub.IsValid() && subA.IsValid() && subB.IsValid() && subB2.IsValid() && subC.IsValid() && subD.IsValid() &&
           subD2.IsValid() && subE.IsValid() && subE2.IsValid() && subF.IsValid() && subG.IsValid() && subH.IsValid(),
           "sub-asset material scene loads all entities");
@@ -331,42 +331,42 @@ int main()
     // --- DemoProject scene and frames -----------------------------------------
     g_capturedErrors.clear();
     g_capturing = true;
-    const LPSCENE room = Krom::LoadScene("Scenes/Room 0.kscene");
+    const LPSCENE room = Nyx::LoadScene("Scenes/Room 0.kscene");
     g_capturing = false;
     for (const std::string& line : g_capturedErrors)
         std::printf("INFO: Room 0 error: %s\n", line.c_str());
     check(CapturedErrorWith("#material/", "could not be loaded") == 0,
           "loading 'Room 0' logs no 'could not be loaded' error for a '#material/' key");
-    const LPENTITY cube = Krom::FindEntityInScene(room, "Cube");
+    const LPENTITY cube = Nyx::FindEntityInScene(room, "Cube");
     check(room.IsValid() && cube.IsValid(), "DemoProject scene 'Room 0' loads");
-    check(Krom::GetMainCamera().IsValid(), "DemoProject scene has a camera");
-    check(Krom::IsAlive(b2Only) && Krom::IsAlive(pEntity) && Krom::IsAlive(aOther),
+    check(Nyx::GetMainCamera().IsValid(), "DemoProject scene has a camera");
+    check(Nyx::IsAlive(b2Only) && Nyx::IsAlive(pEntity) && Nyx::IsAlive(aOther),
           "persistent entities survive loading the DemoProject scene");
 
     int frame = 0;
     LPSCENE indexScene{};
-    const int runResult = Krom::Run([&](float) {
+    const int runResult = Nyx::Run([&](float) {
         ++frame;
         if (frame == 2)
         {
-            check(Krom::IsAlive(cube), "DemoProject scene alive after frames");
-            indexScene = Krom::LoadScene(4);   // "Room 0" in the project scene order
-            check(indexScene.IsValid() && Krom::FindEntityInScene(indexScene, "Cube").IsValid(),
+            check(Nyx::IsAlive(cube), "DemoProject scene alive after frames");
+            indexScene = Nyx::LoadScene(4);   // "Room 0" in the project scene order
+            check(indexScene.IsValid() && Nyx::FindEntityInScene(indexScene, "Cube").IsValid(),
                   "LoadScene(int) loads the project scene during the frame loop");
-            check(!Krom::IsAlive(cube), "LoadScene(int) replaced the previous scene");
+            check(!Nyx::IsAlive(cube), "LoadScene(int) replaced the previous scene");
         }
         else if (frame == 5)
         {
-            check(Krom::FindEntityInScene(indexScene, "Cube").IsValid(), "scene loaded by index alive after frames");
-            check(Krom::IsAlive(b2Only) && Krom::IsAlive(pEntity) && Krom::IsAlive(aOther),
+            check(Nyx::FindEntityInScene(indexScene, "Cube").IsValid(), "scene loaded by index alive after frames");
+            check(Nyx::IsAlive(b2Only) && Nyx::IsAlive(pEntity) && Nyx::IsAlive(aOther),
                   "persistent entities alive after frames");
-            Krom::Quit();
+            Nyx::Quit();
         }
     });
     check(runResult == 0 && frame == 5, "frame loop ran 5 frames");
 
-    Krom::Shutdown();
-    check(Krom::GetSceneCount() == 0, "Shutdown clears the project scene order");
+    Nyx::Shutdown();
+    check(Nyx::GetSceneCount() == 0, "Shutdown clears the project scene order");
     std::error_code ec;
     std::filesystem::remove_all(tempDir, ec);
     return failures == 0 ? 0 : 1;

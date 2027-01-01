@@ -7,7 +7,7 @@
 
 namespace engine::platform {
 
-// One active project, as in Krom::SetAssetRoot. Empty package list restores loose I/O.
+// One active project, as in Nyx::SetAssetRoot. Empty package list restores loose I/O.
 // Replacement waits for readers. Invalid archives leave the previous mount intact.
 bool MountAssetPackages(const std::filesystem::path& root, const std::vector<std::string>& names);
 bool IsPackedPath(const std::filesystem::path& path);

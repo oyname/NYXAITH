@@ -81,7 +81,7 @@ struct WindowDesc
     WindowMode windowMode = WindowMode::Windowed;
     uint32_t framebufferWidth = 1280u;
     uint32_t framebufferHeight = 720u;
-    std::string title = "KROM Engine";
+    std::string title = "NYXAITH";
 
     // Monitor to open the window on. Invalid (default): the platform decides
     // (fullscreen uses the primary monitor). Windowed windows are centered in its

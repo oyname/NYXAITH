@@ -1,5 +1,5 @@
 #pragma once
-#include "krom.h"
+#include "nyx.h"
 #include "KromSurfaces.hpp"
 #include "assets/AssetPipeline.hpp"
 #include "assets/AssetRegistry.hpp"
@@ -13,13 +13,13 @@
 #include <unordered_map>
 #include <unordered_set>
 
-// Runtime materials of the krom.h wrapper: turns material assets (.mat, imported
+// Runtime materials of the nyx.h wrapper: turns material assets (.mat, imported
 // models, materials made in code) into MaterialSystem materials that fit the
 // vertex layout of a mesh, and caches them per material and mesh.
 // The functions only see the State fields they need, passed in as RuntimeMaterialContext.
-namespace Krom::internal {
+namespace Nyx::internal {
 
-// Path a texture handle was loaded from (Krom::LoadTexture, runtime materials).
+// Path a texture handle was loaded from (Nyx::LoadTexture, runtime materials).
 using TexturePathMap = std::unordered_map<uint32_t, std::string>;
 
 // References into the wrapper State; built per call, never stored.
@@ -117,4 +117,4 @@ void EnsureDefaultMaterialForEntity(const RuntimeMaterialContext& ctx, LPENTITY 
                                            float metallic);
 [[nodiscard]] LPMATERIAL BuildPbrCodeMaterial(const RuntimeMaterialContext& ctx, const PBR& pbr);
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

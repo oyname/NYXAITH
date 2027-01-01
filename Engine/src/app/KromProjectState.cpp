@@ -18,7 +18,7 @@ using engine::PathFromUtf8;
 using engine::PathToGenericUtf8;
 using engine::PathToUtf8;
 
-namespace Krom::internal {
+namespace Nyx::internal {
 
 static const char* ScriptFieldTypeName(engine::script::ScriptFieldType type) noexcept
 {
@@ -178,7 +178,7 @@ bool ReadProjectFile(const ProjectStateContext& ctx, const char* projectFilePath
     std::ifstream file(projectPath);
     if (!file)
     {
-        engine::Debug::LogError("krom.h: project file not found: %s",
+        engine::Debug::LogError("nyx.h: project file not found: %s",
             PathToUtf8(projectPath).c_str());
         return false;
     }
@@ -190,7 +190,7 @@ bool ReadProjectFile(const ProjectStateContext& ctx, const char* projectFilePath
         engine::serialization::JsonParser::Parse(json, err);
     if (!err.empty() || !root.IsObject())
     {
-        engine::Debug::LogError("krom.h: project JSON error in '%s': %s",
+        engine::Debug::LogError("nyx.h: project JSON error in '%s': %s",
             PathToUtf8(projectPath).c_str(),
             err.empty() ? "root is not an object" : err.c_str());
         return false;
@@ -227,10 +227,10 @@ bool ReadProjectFile(const ProjectStateContext& ctx, const char* projectFilePath
     std::string assetRootName = "Assets";
     if (const auto* assetRoot = root.Get("assetRoot"); assetRoot && assetRoot->IsString())
         assetRootName = assetRoot->AsString();
-    Krom::SetAssetRoot(ctx.projectRoot / PathFromUtf8(assetRootName));
+    Nyx::SetAssetRoot(ctx.projectRoot / PathFromUtf8(assetRootName));
 
     if (const auto* shaderCache = root.Get("shaderCache"); shaderCache && shaderCache->IsString())
-        Krom::SetShaderCacheDir(ctx.projectRoot / PathFromUtf8(shaderCache->AsString()));
+        Nyx::SetShaderCacheDir(ctx.projectRoot / PathFromUtf8(shaderCache->AsString()));
 
     ctx.sceneManager.projectScenePaths.clear();
     std::unordered_set<std::string> excludedScenes;
@@ -265,7 +265,7 @@ bool ReadProjectFile(const ProjectStateContext& ctx, const char* projectFilePath
         }
     }
 
-    engine::Debug::Log("krom.h: project loaded '%s' assetRoot='%s' scenes=%zu",
+    engine::Debug::Log("nyx.h: project loaded '%s' assetRoot='%s' scenes=%zu",
         PathToUtf8(projectPath).c_str(),
         PathToUtf8(ctx.assetRoot).c_str(),
         ctx.sceneManager.projectScenePaths.size());
@@ -301,4 +301,4 @@ void SetEditorLiveStateEnabled(const ProjectStateContext& ctx, bool enabled)
     std::filesystem::remove(ctx.runtimeStatePath, ec);
 }
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

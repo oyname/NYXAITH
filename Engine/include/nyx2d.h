@@ -1,7 +1,7 @@
 #pragma once
 // =============================================================================
-// KROM Engine - include/krom2d.h
-// 2D commands of the Krom:: wrapper, in the style of giDX2D (loadimage,
+// NYXAITH - include/nyx2d.h
+// 2D commands of the Nyx:: wrapper, in the style of giDX2D (loadimage,
 // loadanimimage, drawanimimage ...). Needs a build with KROM_WITH_2D=ON.
 //
 // Coordinates are pixels of the virtual resolution of the 2D camera (y down,
@@ -9,13 +9,13 @@
 // engine scales them to the window (STRETCH_*). Without a 2D camera one pixel
 // is 1/100 world unit.
 //
-// 2D and 3D mix: sprites are entities with a transform (all Krom:: entity
+// 2D and 3D mix: sprites are entities with a transform (all Nyx:: entity
 // functions work on them), and 3D models may stand in a 2D scene.
 // =============================================================================
-#include "krom.h"
+#include "nyx.h"
 
 #ifndef KROM_WITH_2D
-#error "krom2d.h needs a KROM build with KROM_WITH_2D=ON"
+#error "nyx2d.h needs a build with KROM_WITH_2D=ON"
 #endif
 
 struct KromSpriteHandle
@@ -28,7 +28,7 @@ struct KromSpriteHandle
 using LPSPRITE = KromSpriteHandle;
 inline const LPSPRITE NULL_SPRITE{};
 
-namespace Krom {
+namespace Nyx {
 
 inline constexpr int BLEND_ALPHA = 0;
 inline constexpr int BLEND_ADD = 1;        // fire and light, black stays invisible (GXADD)
@@ -232,4 +232,4 @@ bool Text2D(float x, float y, const char* text, float size = 16.0f, int r = 255,
 // Width of the text in virtual pixels.
 float TextWidth2D(const char* text, float size = 16.0f);
 
-} // namespace Krom
+} // namespace Nyx

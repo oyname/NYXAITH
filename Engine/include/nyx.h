@@ -58,7 +58,7 @@ struct KromSceneHandle
 using LPSCENE = KromSceneHandle;
 inline const LPSCENE NULL_SCENE{};
 
-namespace Krom {
+namespace Nyx {
 
 using Vec2 = engine::math::Vec2;
 using Vec3 = engine::math::Vec3;
@@ -153,7 +153,7 @@ struct GraphicsConfig
     int backend = Renderer::Vulkan;
     uint32_t width = 1280u;
     uint32_t height = 720u;
-    std::string title = "KROM";
+    std::string title = "NYXAITH";
     bool enableDebugLayer = false;
     bool enableForwardPlus = true;
     bool enableGtao = true;
@@ -201,14 +201,14 @@ bool Graphics(const GraphicsConfig& config);
 bool Graphics(int backend,
               int width,
               int height,
-              const char* title = "KROM",
+              const char* title = "NYXAITH",
               float clearR = 0.05f,
               float clearG = 0.05f,
               float clearB = 0.05f,
               bool resizable = true);
 bool Graphics(int width,
               int height,
-              const char* title = "KROM",
+              const char* title = "NYXAITH",
               float clearR = 0.05f,
               float clearG = 0.05f,
               float clearB = 0.05f,
@@ -715,4 +715,4 @@ inline bool AddScript(LPENTITY entity, const char* className)
     return sl->Add(className, entity, GetScriptRegistry());
 }
 
-} // namespace Krom
+} // namespace Nyx

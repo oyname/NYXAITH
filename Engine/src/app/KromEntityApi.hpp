@@ -1,5 +1,5 @@
 #pragma once
-#include "krom.h"
+#include "nyx.h"
 
 #include "ecs/World.hpp"
 #include "scene/BoundsSystem.hpp"
@@ -7,12 +7,12 @@
 
 #include <cstdint>
 
-// Entity functions of the krom.h wrapper: lifetime and identity, hierarchy,
+// Entity functions of the nyx.h wrapper: lifetime and identity, hierarchy,
 // visibility/activity, transform, layers, tags, and the camera/light creators.
 // Entities live in the ECS world, so the module owns no state. Most functions
 // only need the world (null before Graphics()); SetParent and Detach also
 // update the transform and bounds systems and take an EntityContext.
-namespace Krom::internal {
+namespace Nyx::internal {
 
 // References into the wrapper State; built per call, never stored.
 struct EntityContext
@@ -30,8 +30,8 @@ void DestroyEntityRecursive(engine::ecs::World& world, LPENTITY entity);
 // Removes the ParentComponent of entity and the entity from the parent's children.
 void DetachEntityFromParent(engine::ecs::World& world, LPENTITY entity);
 
-// --- krom.h functions --------------------------------------------------------
-// Same behaviour as the krom.h functions of the same name; world may be null.
+// --- nyx.h functions --------------------------------------------------------
+// Same behaviour as the nyx.h functions of the same name; world may be null.
 
 [[nodiscard]] LPENTITY CreateEntity(engine::ecs::World* world, const char* name);
 [[nodiscard]] bool IsAlive(engine::ecs::World* world, LPENTITY entity);
@@ -111,4 +111,4 @@ bool LookAt(engine::ecs::World* world, LPENTITY entity, LPENTITY targetEntity, c
                                        float width,
                                        float height);
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

@@ -524,9 +524,9 @@ namespace engine::renderer::vulkan {
         }
 
         VkApplicationInfo appInfo{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
-        appInfo.pApplicationName = desc.appName.empty() ? "KROM Vulkan" : desc.appName.c_str();
+        appInfo.pApplicationName = desc.appName.empty() ? "NYXAITH Vulkan" : desc.appName.c_str();
         appInfo.applicationVersion = VK_MAKE_API_VERSION(0, 0, 1, 0);
-        appInfo.pEngineName = "KROM";
+        appInfo.pEngineName = "NYXAITH";
         appInfo.engineVersion = VK_MAKE_API_VERSION(0, 0, 7, 0);
         appInfo.apiVersion = VK_API_VERSION_1_2;
 

@@ -1,6 +1,6 @@
 #include "platform/AssetMetrics.hpp"
 #include "platform/AssetFile.hpp"
-#include "krom.h"
+#include "nyx.h"
 #include "KromAssetApi.hpp"
 #include "KromEngineSetup.hpp"
 #include "KromEntityApi.hpp"
@@ -178,7 +178,7 @@ using engine::PathFromUtf8;
 using engine::PathToUtf8;
 using engine::PathToGenericUtf8;
 
-namespace Krom {
+namespace Nyx {
 #ifdef KROM_APP_USE_WEB_PLATFORM
 namespace internal { void PollWebScenes(const SceneContext& ctx); }
 #endif
@@ -425,7 +425,7 @@ internal::EngineSetupContext MakeEngineSetupContext(State& state)
         state.editorLiveStateEnabled, state.featuresRegistered, state.forwardPlusActive};
 }
 
-// IScriptContext::GetRenderSettings(): the same values as the Set*/Get* functions of krom.h.
+// IScriptContext::GetRenderSettings(): the same values as the Set*/Get* functions of nyx.h.
 class WrapperRenderSettingsService final : public engine::script::IRenderSettingsService
 {
 public:
@@ -434,10 +434,10 @@ public:
     engine::script::RenderSettings Get() const override { return internal::GetScriptRenderSettings(m_state.render); }
     void Set(const engine::script::RenderSettings& in) override { internal::SetScriptRenderSettings(m_state.render, in); }
 
-    // Also remembered on this computer, like Krom::SetQualityLevel.
-    void SetQualityLevel(engine::script::QualityLevel level) override { Krom::SetQualityLevel(level); }
+    // Also remembered on this computer, like Nyx::SetQualityLevel.
+    void SetQualityLevel(engine::script::QualityLevel level) override { Nyx::SetQualityLevel(level); }
     // Includes the GI, which the script block does not carry (script ABI).
-    [[nodiscard]] engine::script::QualityLevel GetQualityLevel() const override { return Krom::GetQualityLevel(); }
+    [[nodiscard]] engine::script::QualityLevel GetQualityLevel() const override { return Nyx::GetQualityLevel(); }
 
 private:
     State& m_state;
@@ -497,14 +497,14 @@ bool InitializeRenderLoop(State& state)
 
     if (!state.deviceFactoryRegistry.IsRegistered(backend))
     {
-        engine::Debug::LogError("krom.h: backend '%s' is not registered", BackendName(backend));
+        engine::Debug::LogError("nyx.h: backend '%s' is not registered", BackendName(backend));
         return false;
     }
 
     const auto adapters = state.deviceFactoryRegistry.EnumerateAdapters(backend);
     if (adapters.empty())
     {
-        engine::Debug::LogError("krom.h: backend '%s' reported no adapters", BackendName(backend));
+        engine::Debug::LogError("nyx.h: backend '%s' reported no adapters", BackendName(backend));
         return false;
     }
 
@@ -594,12 +594,12 @@ bool EnsureInitialized()
     state.cameraOptions.ambientIntensity = state.config.ambientIntensity;
 #ifdef KROM_HAS_GAME_SCRIPTS
     KromRegisterGameScripts(state.scriptAddonRegistry);
-    engine::Debug::Log("krom.h: Projekt-Scripts registriert.");
+    engine::Debug::Log("nyx.h: Projekt-Scripts registriert.");
 #endif
 
     if (!InitializePlatform(state))
     {
-        engine::Debug::LogError("krom.h: platform initialization failed");
+        engine::Debug::LogError("nyx.h: platform initialization failed");
         return false;
     }
 #ifndef KROM_APP_USE_WEB_PLATFORM
@@ -619,7 +619,7 @@ bool EnsureInitialized()
     state.renderLoop.GetRenderSystem().SetJobSystem(&state.jobSystem);
     if (!InitializeRenderLoop(state))
     {
-        engine::Debug::LogError("krom.h: render loop initialization failed");
+        engine::Debug::LogError("nyx.h: render loop initialization failed");
         return false;
     }
     if (!InitializeAssetPipeline(state))
@@ -682,7 +682,7 @@ engine::ecs::ComponentMetaRegistry& GetComponentRegistry()
 engine::ecs::World& GetWorld()
 {
     State& state = Get();
-    assert(state.world && "Krom::GetWorld() erfordert vorherigen Graphics3D()-Aufruf");
+    assert(state.world && "Nyx::GetWorld() erfordert vorherigen Graphics3D()-Aufruf");
     return *state.world;
 }
 
@@ -843,7 +843,7 @@ bool Graphics(int backend,
     config.backend = backend;
     config.width = static_cast<uint32_t>(width);
     config.height = static_cast<uint32_t>(height);
-    config.title = title ? title : "KROM";
+    config.title = title ? title : "NYXAITH";
     config.clearColor = {clearR, clearG, clearB, 1.0f};
     config.resizable = resizable;
     return Graphics(config);
@@ -1325,9 +1325,9 @@ int AddVertex(LPSURFACE surface, float x, float y, float z, float u, float v)
 
 int AddVertex(LPSURFACE surface, float x, float y, float z, float u, float v, float nx, float ny, float nz)
 {
-    const int index = Krom::AddVertex(surface, x, y, z, u, v);
+    const int index = Nyx::AddVertex(surface, x, y, z, u, v);
     if (index >= 0)
-        (void)Krom::VertexNormal(surface, index, nx, ny, nz);
+        (void)Nyx::VertexNormal(surface, index, nx, ny, nz);
     return index;
 }
 
@@ -1514,7 +1514,7 @@ int Run()
         engine::platform::IInput* input = state.renderLoop.GetInput();
         if (!state.platform || !window || !input)
         {
-            engine::Debug::LogError("krom.h: runtime frame failed - platform/window/input missing");
+            engine::Debug::LogError("nyx.h: runtime frame failed - platform/window/input missing");
             return -4;
         }
 
@@ -1677,7 +1677,7 @@ int Run()
                 view,
                 state.cameraOptions))
         {
-            engine::Debug::LogError("krom.h: failed to build primary render view - create a main camera first");
+            engine::Debug::LogError("nyx.h: failed to build primary render view - create a main camera first");
             state.timing.EndFrame();
             return -3;
         }
@@ -1807,7 +1807,7 @@ int Run()
         {
             const auto& stats = state.renderLoop.GetRenderSystem().GetStats();
             engine::Debug::Log(
-                "krom.h: frame=%u proxies=%u visible=%u opaque=%u transparent=%u shadow=%u instancedGroups=%u instancedObjects=%u savedDraws=%u uploadedBytes=%llu",
+                "nyx.h: frame=%u proxies=%u visible=%u opaque=%u transparent=%u shadow=%u instancedGroups=%u instancedObjects=%u savedDraws=%u uploadedBytes=%llu",
                 s_debugFrameCounter,
                 stats.totalProxyCount,
                 stats.visibleProxyCount,
@@ -1993,4 +1993,4 @@ LPENTITY FindEntityInScene(LPSCENE scene, const char* name)
     return internal::FindEntityInScene(MakeSceneContext(Get()), scene, name);
 }
 
-} // namespace Krom
+} // namespace Nyx

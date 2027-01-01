@@ -7,7 +7,7 @@
 // IScriptContext do nothing.
 //
 // Positions are virtual pixels of the 2D main camera (y down, 0,0 top left of
-// its start view), as in krom2d.h. Without a 2D camera 100 pixels are one unit.
+// its start view), as in nyx2d.h. Without a 2D camera 100 pixels are one unit.
 // =============================================================================
 #include "core/Math.hpp"
 #include "core/Types.hpp"

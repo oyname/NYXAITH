@@ -5902,7 +5902,7 @@ static void TestScriptsAreReadFromDeclarations(test::TestContext& ctx)
     {
         std::ofstream out(scripts / "Auto.hpp");
         out << R"cpp(#pragma once
-#include "krom.h"
+#include "nyx.h"
 #define NOT_CODE class Fake : public engine::script::ComponentScript {};
 
 class Helper;                       // forward declaration

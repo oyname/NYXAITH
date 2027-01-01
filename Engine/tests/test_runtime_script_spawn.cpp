@@ -3,7 +3,7 @@
 // persistent ids, prefab file reloads, the spawn result being usable right away,
 // and spawn/destroy timings for a small and a large world.
 // Start from the repository directory; the DX11 window stays hidden.
-#include "krom.h"
+#include "nyx.h"
 #include "KromSceneManager.hpp"
 #include "core/PathUtf8.hpp"
 #include "scene/TransformSystem.hpp"
@@ -88,7 +88,7 @@ class SpawnDriver final : public engine::script::ComponentScript
                 ++g_immediatePositionFailures;
             Vec3 center{}, extents{};
             float sphere = 0.0f;
-            const bool hasBounds = Krom::GetWorldBounds(root, center, extents, sphere);
+            const bool hasBounds = Nyx::GetWorldBounds(root, center, extents, sphere);
             const Vec3 d = center - position;
             if (!hasBounds || d.Length() > 1.0f ||
                 std::fabs(d.x) > extents.x + 1e-3f || std::fabs(d.y) > extents.y + 1e-3f ||
@@ -133,18 +133,18 @@ void WriteFile(const std::filesystem::path& path, const std::string& text)
 int main()
 {
     const auto sourceRoot = std::filesystem::path(__FILE__).parent_path().parent_path();
-    Krom::SetAssetRoot(sourceRoot / "../Examples/projects/DemoProject/Assets");
-    Krom::GraphicsConfig config{};
-    config.backend = Krom::Renderer::DX11;
+    Nyx::SetAssetRoot(sourceRoot / "../Examples/projects/DemoProject/Assets");
+    Nyx::GraphicsConfig config{};
+    config.backend = Nyx::Renderer::DX11;
     config.visible = false;
     config.audioDevice = false;
     config.enableForwardPlus = false;
     config.enableGtao = false;
     config.width = 64;
     config.height = 64;
-    if (!Krom::Graphics(config))
+    if (!Nyx::Graphics(config))
         return 2;
-    Krom::RegisterScriptClass<SpawnDriver>("SpawnDriver");
+    Nyx::RegisterScriptClass<SpawnDriver>("SpawnDriver");
 
     const std::string stamp = std::to_string(Clock::now().time_since_epoch().count());
     const auto tempDir = std::filesystem::temp_directory_path();
@@ -165,20 +165,20 @@ int main()
         if (!ok) ++failures;
     };
 
-    const LPSCENE scene = Krom::LoadScene(scenePath.c_str());
-    const LPENTITY owner = Krom::FindEntityInScene(scene, "Owner");
+    const LPSCENE scene = Nyx::LoadScene(scenePath.c_str());
+    const LPENTITY owner = Nyx::FindEntityInScene(scene, "Owner");
     check(scene.IsValid() && owner.IsValid(), "fixture scene loaded");
     // The driver sits below a scene root (ancestor walk of RegisterScriptSpawn).
-    const LPENTITY driver = Krom::CreateEntity("Driver");
-    Krom::SetParent(driver, owner);
-    Krom::AddScript(driver, "SpawnDriver");
+    const LPENTITY driver = Nyx::CreateEntity("Driver");
+    Nyx::SetParent(driver, owner);
+    Nyx::AddScript(driver, "SpawnDriver");
     // A persistent driver outside every scene: its spawns are tracked through persistent ids only.
-    const LPENTITY persistentDriver = Krom::CreateEntity("PersistentDriver");
-    Krom::SetPersistent(persistentDriver);
-    Krom::AddScript(persistentDriver, "SpawnDriver");
+    const LPENTITY persistentDriver = Nyx::CreateEntity("PersistentDriver");
+    Nyx::SetPersistent(persistentDriver);
+    Nyx::AddScript(persistentDriver, "SpawnDriver");
 
-    const size_t baselineRoots = Krom::internal::GetWrapperSceneRootCount(scene);
-    const size_t baselinePersistent = Krom::internal::GetWrapperPersistentEntityCount();
+    const size_t baselineRoots = Nyx::internal::GetWrapperSceneRootCount(scene);
+    const size_t baselinePersistent = Nyx::internal::GetWrapperPersistentEntityCount();
     std::printf("INFO: baseline scene roots = %zu, persistent ids = %zu\n", baselineRoots, baselinePersistent);
 
     // Checks a batch spawned in the previous frame (the frame's transform update ran
@@ -189,19 +189,19 @@ int main()
         ++stats.batches;
         for (const SpawnRecord& record : g_live)
         {
-            if (!Krom::IsAlive(record.root)) { ++stats.dead; continue; }
-            const auto* world = Krom::GetComponent<engine::WorldTransformComponent>(record.root);
+            if (!Nyx::IsAlive(record.root)) { ++stats.dead; continue; }
+            const auto* world = Nyx::GetComponent<engine::WorldTransformComponent>(record.root);
             if (!world || !Near(world->position, record.position))
                 ++stats.wrongRoots;
-            const LPENTITY child = Krom::GetChild(record.root, 0);
-            const auto* childWorld = Krom::GetComponent<engine::WorldTransformComponent>(child);
-            const auto* childLocal = Krom::GetComponent<engine::TransformComponent>(child);
+            const LPENTITY child = Nyx::GetChild(record.root, 0);
+            const auto* childWorld = Nyx::GetComponent<engine::WorldTransformComponent>(child);
+            const auto* childLocal = Nyx::GetComponent<engine::TransformComponent>(child);
             if (!childWorld || !childLocal || !Near(childWorld->position, record.position) ||
                 !Near(childWorld->scale, childLocal->localScale) || childLocal->dirty)
                 ++stats.wrongChildren;
         }
         bool found = false;
-        if (const LPENTITY hit = Krom::FindEntityInScene(scene, "cubue2"); hit.IsValid())
+        if (const LPENTITY hit = Nyx::FindEntityInScene(scene, "cubue2"); hit.IsValid())
             for (const SpawnRecord& record : g_live)
                 found = found || record.root == hit;
         if (!found)
@@ -243,16 +243,16 @@ int main()
         for (const SpawnRecord& record : g_live)
         {
             const auto start = Clock::now();
-            Krom::DestroyEntity(record.root);
+            Nyx::DestroyEntity(record.root);
             destroyMicros += std::chrono::duration<double, std::micro>(Clock::now() - start).count();
             ++destroyCalls;
         }
         g_live.clear();
     };
 
-    const int runResult = Krom::Run([&](float) {
+    const int runResult = Nyx::Run([&](float) {
         ++frame;
-        if (frame > 2000) { check(false, "test did not finish in 2000 frames"); Krom::Quit(); return; }
+        if (frame > 2000) { check(false, "test did not finish in 2000 frames"); Nyx::Quit(); return; }
 
         switch (phase)
         {
@@ -265,7 +265,7 @@ int main()
             if (largeWorld && step == 0)
             {
                 for (int i = 0; i < 2000; ++i)
-                    Krom::SetPosition(Krom::CreateEntity("Filler"), static_cast<float>(i % 50), 0.0f, static_cast<float>(i / 50));
+                    Nyx::SetPosition(Nyx::CreateEntity("Filler"), static_cast<float>(i % 50), 0.0f, static_cast<float>(i / 50));
                 resetTiming();
             }
             if (step > 0 && step <= frames)
@@ -276,7 +276,7 @@ int main()
                 g_command = {driver, true, 0, {}};   // last destroy, no spawn
             else
             {
-                const size_t roots = Krom::internal::GetWrapperSceneRootCount(scene);
+                const size_t roots = Nyx::internal::GetWrapperSceneRootCount(scene);
                 check(roots == baselineRoots, std::string(label) + ": scene root count back to baseline after " +
                     std::to_string(g_spawnCalls) + " spawns/destroys (now " + std::to_string(roots) +
                     ", baseline " + std::to_string(baselineRoots) + ")");
@@ -295,8 +295,8 @@ int main()
         }
         case Phase::ApiDestroy:
         {
-            // Same, but the frame lambda destroys the previous batch with Krom::DestroyEntity.
-            const char* label = largeWorld ? "large world, Krom::DestroyEntity" : "small world, Krom::DestroyEntity";
+            // Same, but the frame lambda destroys the previous batch with Nyx::DestroyEntity.
+            const char* label = largeWorld ? "large world, Nyx::DestroyEntity" : "small world, Nyx::DestroyEntity";
             const int frames = largeWorld ? 10 : 30;
             if (step > 0)
             {
@@ -309,7 +309,7 @@ int main()
                 ++step;
                 break;
             }
-            const size_t roots = Krom::internal::GetWrapperSceneRootCount(scene);
+            const size_t roots = Nyx::internal::GetWrapperSceneRootCount(scene);
             check(roots == baselineRoots, std::string(label) + ": scene root count back to baseline right after the last destroy (now " +
                 std::to_string(roots) + ", baseline " + std::to_string(baselineRoots) + ")");
             reportBatches(label);
@@ -331,14 +331,14 @@ int main()
             constexpr int kFrames = 20;
             if (step > 0 && !g_live.empty())
             {
-                const LPENTITY holder = Krom::CreateEntity("Holder");
+                const LPENTITY holder = Nyx::CreateEntity("Holder");
                 bool parented = true;
                 for (const SpawnRecord& record : g_live)
-                    parented = Krom::SetParent(record.root, holder) && parented;
+                    parented = Nyx::SetParent(record.root, holder) && parented;
                 if (!parented)
                     check(false, "reparent: SetParent of a spawned root");
                 if (step % 2 == 0)
-                    Krom::DestroyEntity(holder);   // Krom::DestroyEntity on the parent
+                    Nyx::DestroyEntity(holder);   // Nyx::DestroyEntity on the parent
                 else
                     g_scriptDestroy.push_back(holder);   // script ctx.Destroy on the parent
             }
@@ -356,7 +356,7 @@ int main()
                 ++step;
                 break;
             }
-            const size_t roots = Krom::internal::GetWrapperSceneRootCount(scene);
+            const size_t roots = Nyx::internal::GetWrapperSceneRootCount(scene);
             check(roots == baselineRoots, "reparent: scene root count back to baseline after destroying the parents (now " +
                 std::to_string(roots) + ", baseline " + std::to_string(baselineRoots) + ")");
             phase = Phase::Persistent;
@@ -373,7 +373,7 @@ int main()
                 g_command = {persistentDriver, true, 0, {}};
             else
             {
-                const size_t persistent = Krom::internal::GetWrapperPersistentEntityCount();
+                const size_t persistent = Nyx::internal::GetWrapperPersistentEntityCount();
                 check(persistent == baselinePersistent,
                       "persistent: persistent ids back to baseline after destroying the spawns with their children (now " +
                       std::to_string(persistent) + ", baseline " + std::to_string(baselinePersistent) + ")");
@@ -389,7 +389,7 @@ int main()
         case Phase::HotReload:
         {
             const auto hasChild = [](LPENTITY root, const char* name) {
-                return Krom::FindChild(root, name).IsValid();
+                return Nyx::FindChild(root, name).IsValid();
             };
             switch (step)
             {
@@ -432,13 +432,13 @@ int main()
                 bool ok = g_live.size() == 1 && hasChild(g_live[0].root, "HotCCCC");
                 if (ok)
                 {
-                    const auto* local = Krom::GetComponent<engine::TransformComponent>(Krom::FindChild(g_live[0].root, "HotCCCC"));
+                    const auto* local = Nyx::GetComponent<engine::TransformComponent>(Nyx::FindChild(g_live[0].root, "HotCCCC"));
                     ok = local && Near(local->localScale, Vec3{0.8f, 0.8f, 0.8f});
                 }
                 check(ok, "hot reload: rewritten file (other size, same time) spawns the new content");
                 for (const SpawnRecord& record : g_live) hotRoots.push_back(record.root);
                 g_live.clear();
-                for (const LPENTITY root : hotRoots) Krom::DestroyEntity(root);
+                for (const LPENTITY root : hotRoots) Nyx::DestroyEntity(root);
                 hotRoots.clear();
                 // A file that cannot be loaded is not cached: deleting it makes spawns fail,
                 // writing it again makes them work again.
@@ -455,7 +455,7 @@ int main()
                 break;
             case 6:
                 check(g_live.size() == 1 && hasChild(g_live[0].root, "HotD"), "hot reload: file written again spawns again");
-                for (const SpawnRecord& record : g_live) Krom::DestroyEntity(record.root);
+                for (const SpawnRecord& record : g_live) Nyx::DestroyEntity(record.root);
                 g_live.clear();
                 phase = Phase::Unload;
                 step = 0;
@@ -474,12 +474,12 @@ int main()
             }
             checkLiveBatch();
             reportBatches("unload");
-            Krom::UnloadScene(scene);
+            Nyx::UnloadScene(scene);
             int alive = 0;
             for (const SpawnRecord& record : g_live)
-                alive += Krom::IsAlive(record.root) ? 1 : 0;
+                alive += Nyx::IsAlive(record.root) ? 1 : 0;
             check(!g_live.empty() && alive == 0, "UnloadScene destroys the live spawns of the scene");
-            check(Krom::internal::GetWrapperSceneRootCount(scene) == 0u, "UnloadScene forgets the scene roots");
+            check(Nyx::internal::GetWrapperSceneRootCount(scene) == 0u, "UnloadScene forgets the scene roots");
             g_live.clear();
             phase = Phase::Warmup;
             step = 0;
@@ -489,17 +489,17 @@ int main()
         {
             if (step == 0)
             {
-                const int spawned = Krom::SpawnShaderWarmupAssets();
+                const int spawned = Nyx::SpawnShaderWarmupAssets();
                 check(spawned > 0, "SpawnShaderWarmupAssets spawns objects (" + std::to_string(spawned) + ")");
                 ++step;
                 break;
             }
             phase = Phase::Done;
-            Krom::Quit();
+            Nyx::Quit();
             return;
         }
         case Phase::Done:
-            Krom::Quit();
+            Nyx::Quit();
             return;
         }
     });
@@ -508,11 +508,11 @@ int main()
           "ctx.GetWorldPosition(root) equals the spawn position right after the spawn (" +
           std::to_string(g_immediatePositionFailures) + " of " + std::to_string(g_immediateChecks) + " wrong)");
     check(g_immediateChecks > 0 && g_immediateBoundsFailures == 0,
-          "Krom::GetWorldBounds(root) is a box around the spawn position right after the spawn (" +
+          "Nyx::GetWorldBounds(root) is a box around the spawn position right after the spawn (" +
           std::to_string(g_immediateBoundsFailures) + " of " + std::to_string(g_immediateChecks) + " wrong)");
     check(phase == Phase::Done, "all phases ran");
 
-    Krom::Shutdown();
+    Nyx::Shutdown();
     std::error_code ec;
     std::filesystem::remove(sceneFile, ec);
     std::filesystem::remove(hotPrefab, ec);

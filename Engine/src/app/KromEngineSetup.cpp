@@ -35,7 +35,7 @@
 
 using engine::PathToUtf8;
 
-namespace Krom::internal {
+namespace Nyx::internal {
 
 void RegisterEngineComponents(engine::ecs::ComponentMetaRegistry& componentRegistry, bool& componentsRegistered)
 {
@@ -107,10 +107,10 @@ bool RegisterEngineFeatures(const EngineSetupContext& ctx)
         // Standalone games can enable GI without loading a project. The add-on
         // defaults to a full-screen normal preview, which hides the lit scene.
         r.surfaceCacheResources->settings.debugView = renderer::addons::surface_cache::SurfaceCacheDebugView::None;
-    Debug::Log("krom.h: render quality '%s' (MSAA %u, post-AA %u, GTAO %d, SSR %d, contact shadows %d, GI %d)%s",
-               engine::RenderQualityLevelName(Krom::GetQualityLevel()), Krom::GetMsaa(), static_cast<unsigned>(Krom::GetPostAA()),
-               Krom::GetGtaoEnabled() ? 1 : 0, Krom::GetSsrEnabled() ? 1 : 0, Krom::GetContactShadowsEnabled() ? 1 : 0,
-               Krom::GetGlobalIlluminationEnabled() ? 1 : 0,
+    Debug::Log("nyx.h: render quality '%s' (MSAA %u, post-AA %u, GTAO %d, SSR %d, contact shadows %d, GI %d)%s",
+               engine::RenderQualityLevelName(Nyx::GetQualityLevel()), Nyx::GetMsaa(), static_cast<unsigned>(Nyx::GetPostAA()),
+               Nyx::GetGtaoEnabled() ? 1 : 0, Nyx::GetSsrEnabled() ? 1 : 0, Nyx::GetContactShadowsEnabled() ? 1 : 0,
+               Nyx::GetGlobalIlluminationEnabled() ? 1 : 0,
                ctx.render.userQualityLevel && !ctx.editorLiveStateEnabled ? ", player's level" : "");
 
     ctx.featuresRegistered = true;
@@ -137,7 +137,7 @@ bool InitializeTonemapMaterial(const RuntimeMaterialContext& materials,
         LoadEngineShader(materials, tonemapPsPath, engine::assets::ShaderStage::Fragment);
     if (!tonemapVs.IsValid() || !tonemapPs.IsValid())
     {
-        engine::Debug::LogError("krom.h: failed to load tonemap shaders from asset root '%s'",
+        engine::Debug::LogError("nyx.h: failed to load tonemap shaders from asset root '%s'",
             PathToUtf8(assetRoot).c_str());
         return false;
     }
@@ -178,4 +178,4 @@ bool InitializeTonemapMaterial(const RuntimeMaterialContext& materials,
     return material.IsValid();
 }
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

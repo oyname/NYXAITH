@@ -20,7 +20,7 @@ using engine::PathFromUtf8;
 using engine::PathToGenericUtf8;
 using engine::PathToUtf8;
 
-namespace Krom::internal {
+namespace Nyx::internal {
 
 static PrefabRegistryCounts CountPrefabRegistryAssets(const engine::assets::AssetRegistry& registry) noexcept
 {
@@ -77,7 +77,7 @@ static std::shared_ptr<const engine::addons::prefab::PrefabAsset> AcquireScriptP
     if (ec)
     {
         ctx.prefabCache.erase(key);
-        engine::Debug::LogError("krom.h: Prefab konnte nicht geladen werden '%s': %s",
+        engine::Debug::LogError("nyx.h: Prefab konnte nicht geladen werden '%s': %s",
             key.c_str(), ec.message().c_str());
         return nullptr;
     }
@@ -97,7 +97,7 @@ static std::shared_ptr<const engine::addons::prefab::PrefabAsset> AcquireScriptP
     if (!engine::addons::prefab::LoadPrefabFromFile(path, ctx.assetRegistry, *prefab, &error))
     {
         ctx.prefabCache.erase(key);
-        engine::Debug::LogError("krom.h: Prefab konnte nicht geladen werden '%s': %s",
+        engine::Debug::LogError("nyx.h: Prefab konnte nicht geladen werden '%s': %s",
             key.c_str(), error.c_str());
         return nullptr;
     }
@@ -157,7 +157,7 @@ LPENTITY InstantiatePrefabForScript(const PrefabSpawnContext& ctx,
         engine::addons::prefab::InstantiatePrefab(*ctx.world, *prefab, options);
     if (!instance.IsValid())
     {
-        engine::Debug::LogError("krom.h: Prefab konnte nicht instanziiert werden '%s'",
+        engine::Debug::LogError("nyx.h: Prefab konnte nicht instanziiert werden '%s'",
             PathToUtf8(path).c_str());
         return NULL_LPENTITY;
     }
@@ -236,7 +236,7 @@ static LPMESH CreateWarmupCubeMesh()
     data.indexCount = static_cast<uint32_t>(indices.size());
     data.generateNormals = false;
     data.generateTangents = true;
-    return Krom::CreateMeshAsset(data);
+    return Nyx::CreateMeshAsset(data);
 }
 
 int SpawnShaderWarmupAssets(const WarmupContext& ctx)
@@ -268,7 +268,7 @@ int SpawnShaderWarmupAssets(const WarmupContext& ctx)
     // frustum and the first shadow cascade. Overlap does not matter, every
     // object is still drawn once per pass.
     engine::math::Vec3 origin{0.0f, 0.0f, 0.0f};
-    const LPENTITY camera = Krom::GetMainCamera();
+    const LPENTITY camera = Nyx::GetMainCamera();
     if (camera.IsValid())
     {
         ctx.transformSystem.Update(*ctx.spawn.world);
@@ -295,8 +295,8 @@ int SpawnShaderWarmupAssets(const WarmupContext& ctx)
             stack.pop_back();
             if (auto* cameraComponent = ctx.spawn.world->Get<engine::CameraComponent>(entity))
                 cameraComponent->isMainCamera = false;
-            for (int i = 0, n = Krom::CountChildren(entity); i < n; ++i)
-                stack.push_back(Krom::GetChild(entity, i));
+            for (int i = 0, n = Nyx::CountChildren(entity); i < n; ++i)
+                stack.push_back(Nyx::GetChild(entity, i));
         }
     }
 
@@ -305,14 +305,14 @@ int SpawnShaderWarmupAssets(const WarmupContext& ctx)
         const LPMESH cube = CreateWarmupCubeMesh();
         for (const std::string& path : materials)
         {
-            const LPMATERIAL material = Krom::LoadMaterial(path.c_str());
+            const LPMATERIAL material = Nyx::LoadMaterial(path.c_str());
             if (!material.IsValid())
                 continue;
             const LPENTITY entity = internal::CreateProceduralEntity(ctx.assets, cube, "__WarmupMaterial");
             if (!entity.IsValid())
                 continue;
-            (void)Krom::SetMaterial(entity, material);
-            (void)Krom::SetPosition(entity, origin);
+            (void)Nyx::SetMaterial(entity, material);
+            (void)Nyx::SetPosition(entity, origin);
             ++spawned;
         }
     }
@@ -326,9 +326,9 @@ int SpawnShaderWarmupAssets(const WarmupContext& ctx)
 
     ctx.transformSystem.Update(*ctx.spawn.world);
     ctx.boundsSystem.Update(*ctx.spawn.world);
-    engine::Debug::Log("krom.h: shader warm-up spawned %d prefab/material objects (%zu prefabs, %zu materials)",
+    engine::Debug::Log("nyx.h: shader warm-up spawned %d prefab/material objects (%zu prefabs, %zu materials)",
         spawned, prefabs.size(), materials.size());
     return spawned;
 }
 
-} // namespace Krom::internal
+} // namespace Nyx::internal
