@@ -446,8 +446,10 @@ float4 main(PSInput IN) : SV_Target
                     const uint viewIndex = firstViewIndex + faceIndex;
                     if (viewIndex < shadowViewCount && viewIndex < 16u)
                     {
+                        const float3 receiver = type > 2.5f
+                            ? KromPanelShadowReceiver(IN.positionWS, geomN, lights[i].positionWS.xyz) : IN.positionWS;
                         shadowVisibility = SampleShadowAtlas(
-                            ComputeShadowReceiverCS(IN.positionWS, geomN, shadowViewProjArray[viewIndex],
+                            ComputeShadowReceiverCS(receiver, geomN, shadowViewProjArray[viewIndex],
                                                     shadowLightMeta[shadowIndex].z, shadowViewRect[viewIndex]),
                             shadowLightMeta[shadowIndex].y,
                             shadowLightMeta[shadowIndex].w,

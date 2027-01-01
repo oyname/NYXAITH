@@ -28,6 +28,19 @@ float2 KromShadowGradientFor(float4 positionLightCS, float4x4 shadowVP, float4 a
                   dx.x * dz.y - dy.x * dz.x) / det;
 }
 
+// Receiver for the shadow map of a panel, which is drawn from the panel's centre only.
+// A surface turned away from the centre can still see a part of the panel (the area
+// light integral cuts off what lies below its horizon), but its own body hides the
+// centre, and the map made it black. Such a receiver is moved half way to the centre:
+// its own body no longer counts, occluders nearer to the light still do. The cube face
+// and the texel stay the same, since the point moves along its light ray.
+float3 KromPanelShadowReceiver(float3 positionWS, float3 normalWS, float3 centreWS)
+{
+    const float3 toCentre = centreWS - positionWS;
+    const float facing = dot(normalWS, toCentre) / max(length(toCentre), 1e-4f);
+    return positionWS + toCentre * (0.5f * smoothstep(0.0f, 1.0f, saturate(1.0f - facing / 0.05f)));
+}
+
 float KromShadowReceiverBias(float biasValue, float4x4 shadowVP)
 {
     // Orthographic (directional) bias is in world units, independent of the
