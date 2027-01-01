@@ -21,6 +21,7 @@
 #include "addons/mesh_renderer/MeshSceneQueries.hpp"
 #include "assets/AssetPipeline.hpp"
 #include "assets/KMeshSerializer.hpp"
+#include "assets/MeshTangents.hpp"
 #include "assets/MeshletBuilder.hpp"
 #include "core/Debug.hpp"
 #include "core/PathUtf8.hpp"
@@ -265,6 +266,7 @@ std::vector<assets::SubMeshData> ToSubmeshes(const api::Mesh& mesh)
     for (const auto& c : mesh.colors)
         sub.colors.insert(sub.colors.end(), {c.x, c.y, c.z, c.w});
     sub.indices = mesh.indices;
+    (void)assets::EnsureTangents(sub);   // normal maps need them; the renderer's default is mirrored
     return result;
 }
 

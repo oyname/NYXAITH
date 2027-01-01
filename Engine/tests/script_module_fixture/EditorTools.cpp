@@ -9,6 +9,7 @@ Mesh Triangle(float height)
 {
     Mesh mesh;
     mesh.positions = {{0.f, height, 0.f}, {0.f, height, 1.f}, {1.f, height, 0.f}};
+    mesh.uvs = {{0.f, 0.f}, {0.f, 1.f}, {1.f, 0.f}};   // along x and z, like a terrain
     mesh.indices = {0u, 1u, 2u};
     return mesh;
 }

@@ -149,6 +149,8 @@ void TestEditorTools(test::TestContext& ctx)
     CHECK_EQ(ctx, SavedHeight(mesh), 1.f);
     const auto* asset = registry.meshes.Get(registry.FindMeshByPath("Made/shape.kmesh"));
     CHECK(ctx, asset && asset->submeshes[0].positions[1] == 1.f);
+    // Normal maps need tangents, also after a change; these are not the renderer's default.
+    CHECK(ctx, asset && asset->submeshes[0].tangents == std::vector<float>({1.f, 0.f, 0.f, -1.f, 1.f, 0.f, 0.f, -1.f, 1.f, 0.f, 0.f, -1.f}));
     CHECK(ctx, setting("\"undone\""));
     CHECK(ctx, RedoEditorHistory(editor));
     CHECK_EQ(ctx, SavedHeight(mesh), 2.f);
