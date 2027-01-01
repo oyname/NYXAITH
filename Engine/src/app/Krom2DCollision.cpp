@@ -1,9 +1,9 @@
 // =============================================================================
 // KROM Engine - src/app/Krom2DCollision.cpp
-// Krom:: 2D collision (krom2d.h): colliders in virtual pixels, overlaps,
+// Nyx:: 2D collision (nyx2d.h): colliders in virtual pixels, overlaps,
 // pixel-exact collision (giDX2D ImagesCollide), hits of this frame, queries.
 // =============================================================================
-#include "krom2d.h"
+#include "nyx2d.h"
 #include "src/app/Krom2DSetup.hpp"
 
 #include "addons/sprite2d/Camera2D.hpp"
@@ -13,7 +13,7 @@
 #include <cmath>
 #include <utility>
 
-namespace Krom {
+namespace Nyx {
 
 namespace {
 
@@ -244,4 +244,4 @@ LPENTITY SpriteRaycast(float x, float y, float dx, float dy, float maxLength, fl
     return hit->entity;
 }
 
-} // namespace Krom
+} // namespace Nyx

@@ -1,5 +1,5 @@
 #pragma once
-#include "krom.h"
+#include "nyx.h"
 
 // Asks for the player's name. Put it on the object with the UI Layout component
 // (name_entry.kui, "Menu" on). The field is chosen at once, so the player can type

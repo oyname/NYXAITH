@@ -1,9 +1,9 @@
 // =============================================================================
 // KROM Engine - src/app/Krom2DTiles.cpp
-// Krom:: tilemaps (krom2d.h): a TilemapComponent whose tiles are the frames of
+// Nyx:: tilemaps (nyx2d.h): a TilemapComponent whose tiles are the frames of
 // a LPSPRITE. Positions in virtual pixels of the main 2D camera.
 // =============================================================================
-#include "krom2d.h"
+#include "nyx2d.h"
 #include "KromEntityApi.hpp"
 #include "src/app/Krom2DSetup.hpp"
 
@@ -15,7 +15,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace Krom {
+namespace Nyx {
 
 namespace {
 
@@ -197,4 +197,4 @@ bool PaintTerrain(LPENTITY map, int column, int row, const char* terrain)
     return true;
 }
 
-} // namespace Krom
+} // namespace Nyx

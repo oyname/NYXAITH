@@ -25,7 +25,7 @@
 using engine::PathFromUtf8;
 using engine::PathToUtf8;
 
-namespace Krom::internal {
+namespace Nyx::internal {
 
 static_assert(static_cast<uint8_t>(engine::RenderPostAA::Fxaa) ==
               static_cast<uint8_t>(engine::renderer::addons::forward::PostAAMode::Fxaa) &&
@@ -56,7 +56,7 @@ void ApplyProjectRenderSettings(RenderSettingsState& render,
     if (render.tonemapSettings &&
         !engine::renderer::addons::forward::ParseTonemapOperator(rendering.tonemapOperator.c_str(),
                                                                  render.tonemapSettings->op))
-        engine::Debug::LogWarning("krom.h: unknown tonemap operator '%s'", rendering.tonemapOperator.c_str());
+        engine::Debug::LogWarning("nyx.h: unknown tonemap operator '%s'", rendering.tonemapOperator.c_str());
     if (render.msaaSettings)
         render.msaaSettings->sampleCount =
             engine::renderer::addons::forward::NormalizeMsaaSamples(rendering.msaaSamples);
@@ -64,7 +64,7 @@ void ApplyProjectRenderSettings(RenderSettingsState& render,
     {
         render.postAASettings->mode = engine::renderer::addons::forward::PostAAMode::Off;
         if (!engine::renderer::addons::forward::ParsePostAAMode(rendering.postAA.c_str(), render.postAASettings->mode))
-            engine::Debug::LogWarning("krom.h: unknown post-AA mode '%s'", rendering.postAA.c_str());
+            engine::Debug::LogWarning("nyx.h: unknown post-AA mode '%s'", rendering.postAA.c_str());
     }
     // Culling: the project values (the editor's view menu changes them live, see
     // KromEditorApp::ApplyProjectRenderSettings).
@@ -286,12 +286,12 @@ void LoadUserGameSettings(RenderSettingsState& render, const std::string& window
     const engine::serialization::JsonValue root = engine::serialization::JsonParser::Parse(json, err);
     if (!err.empty() || !root.IsObject())
     {
-        engine::Debug::LogWarning("krom.h: ignoring invalid user settings '%s'", PathToUtf8(path).c_str());
+        engine::Debug::LogWarning("nyx.h: ignoring invalid user settings '%s'", PathToUtf8(path).c_str());
         return;
     }
     render.userQualityLevel = engine::ReadUserGameSettings(root).qualityLevel;
     if (render.userQualityLevel)
-        engine::Debug::Log("krom.h: quality level '%s' from %s",
+        engine::Debug::Log("nyx.h: quality level '%s' from %s",
                            engine::RenderQualityLevelName(*render.userQualityLevel), PathToUtf8(path).c_str());
 }
 
@@ -301,11 +301,11 @@ void SaveUserGameSettings(const RenderSettingsState& render, const std::string& 
     engine::UserGameSettings settings;
     settings.qualityLevel = render.userQualityLevel;
     if (path.empty() || !engine::WriteTextFileAtomically(path, engine::WriteUserGameSettings(settings)))
-        engine::Debug::LogWarning("krom.h: could not save user settings '%s'", PathToUtf8(path).c_str());
+        engine::Debug::LogWarning("nyx.h: could not save user settings '%s'", PathToUtf8(path).c_str());
 }
 
 // =============================================================================
-// krom.h functions
+// nyx.h functions
 // =============================================================================
 
 void SetTonemapping(RenderSettingsState& render,
@@ -565,4 +565,4 @@ void SetScriptRenderSettings(RenderSettingsState& render, const engine::script::
     SetShadowQuality(render, in.sunShadowResolution, in.localShadowResolution, in.shadowFilter);
 }
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

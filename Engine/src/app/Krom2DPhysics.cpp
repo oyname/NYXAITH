@@ -1,11 +1,11 @@
 // =============================================================================
 // KROM Engine - src/app/Krom2DPhysics.cpp
-// Krom:: 2D physics (krom2d.h): Rigidbody2DComponent on sprites, velocities and
+// Nyx:: 2D physics (nyx2d.h): Rigidbody2DComponent on sprites, velocities and
 // forces in virtual pixels through the game's physics (script::IPhysicsService,
 // so the wrapper links without Jolt). Without physics in the build the body
 // commands still set the component; moving it gives false.
 // =============================================================================
-#include "krom2d.h"
+#include "nyx2d.h"
 #include "src/app/Krom2DSetup.hpp"
 
 #include "addons/script/IPhysicsService.hpp"
@@ -14,7 +14,7 @@
 
 #include <algorithm>
 
-namespace Krom {
+namespace Nyx {
 
 namespace {
 
@@ -137,4 +137,4 @@ bool Gravity2D(float gx, float gy)
     return physics && physics->SetGravity(engine::sprite2d::PixelsToWorld2D({gx, gy}, PixelsPerUnit()));
 }
 
-} // namespace Krom
+} // namespace Nyx

@@ -72,7 +72,7 @@ def refresh_bindings(project, editor):
     if not any((project / d).is_dir() for d in ("Assets/Scripts", "scripts")):
         return
     if not editor:
-        editor = OUT / ("desktop/bin/krom_editor_vulkan.exe" if os.name == "nt" else "linux/bin/krom_editor_vulkan")
+        editor = OUT / ("desktop/bin/nyxaith_editor_vulkan.exe" if os.name == "nt" else "linux/bin/nyxaith_editor_vulkan")
     if not editor.is_file():
         raise ValueError(f"Missing editor for script registration: {editor}. Pass --editor <exe>.")
     subprocess.run([str(editor), "--generate-bindings", str(project)], check=True)

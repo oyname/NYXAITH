@@ -1,5 +1,5 @@
 #include "platform/AssetMetrics.hpp"
-#include "krom.h"
+#include "nyx.h"
 #include "core/PathUtf8.hpp"
 #include "core/Debug.hpp"
 #include "core/LogFile.hpp"
@@ -71,15 +71,15 @@ struct SceneLaunchConfig
 int SelectBackend() noexcept
 {
 #if defined(KROM_APP_BACKEND_WEBGPU)
-    return Krom::Renderer::WebGPU;
+    return Nyx::Renderer::WebGPU;
 #elif defined(KROM_APP_BACKEND_DX12)
-    return Krom::Renderer::DX12;
+    return Nyx::Renderer::DX12;
 #elif defined(KROM_APP_BACKEND_DX11)
-    return Krom::Renderer::DX11;
+    return Nyx::Renderer::DX11;
 #elif defined(KROM_APP_BACKEND_VULKAN)
-    return Krom::Renderer::Vulkan;
+    return Nyx::Renderer::Vulkan;
 #else
-    return Krom::DefaultRenderer();
+    return Nyx::DefaultRenderer();
 #endif
 }
 
@@ -186,27 +186,27 @@ int main(int argc, char** argv)
         std::error_code ec;
         std::filesystem::current_path(launch.exeDir, ec);
     }
-    if (!Krom::LoadProject(launch.projectFile.c_str()))
+    if (!Nyx::LoadProject(launch.projectFile.c_str()))
         return 1;
 #if defined(KROM_BUNDLED_EXAMPLE) && defined(KROM_DEFAULT_PROJECT_FILE)
     // Keep shader output out of the shipped templates, even in a source checkout.
     std::error_code sampleError;
     if (std::filesystem::equivalent(PathFromUtf8(launch.projectFile), PathFromUtf8(KROM_DEFAULT_PROJECT_FILE), sampleError))
-        Krom::SetShaderCacheDir(launch.exeDir / "ExampleCache" /
+        Nyx::SetShaderCacheDir(launch.exeDir / "ExampleCache" /
             PathFromUtf8(launch.projectFile).parent_path().filename() / "shader-bin");
 #endif
-    Krom::SetEditorLiveStateEnabled(launch.editorLiveState);
+    Nyx::SetEditorLiveStateEnabled(launch.editorLiveState);
 
 #ifdef KROM_HAS_GAME_SCRIPTS
-    KromRegisterGameScripts(Krom::GetScriptRegistry());
+    KromRegisterGameScripts(Nyx::GetScriptRegistry());
 #endif
 
-    Krom::GraphicsConfig config{};
+    Nyx::GraphicsConfig config{};
     config.backend = SelectBackend();
-    config.title = "KROM Editor Scene Runtime";
+    config.title = "NYXAITH Editor Scene Runtime";
     config.clearColor = {0.04f, 0.05f, 0.06f, 1.0f};
     config.enableGtao = true;
-    Krom::ApplyProjectGraphicsSettings(config);
+    Nyx::ApplyProjectGraphicsSettings(config);
     if (launch.warmupShaders)
     {
         // Export: unsichtbar und stumm jede Szene kurz rendern, damit der
@@ -233,14 +233,14 @@ int main(int argc, char** argv)
         config.width = 960;
         config.height = 540;
     }
-    if (!Krom::Graphics(config))
+    if (!Nyx::Graphics(config))
         return 1;
 
     const int firstScene = launch.warmupShaders ? 1 : launch.sceneIndex;
-    const LPSCENE scene = launch.sceneFile.empty() ? Krom::LoadScene(firstScene) : Krom::LoadScene(launch.sceneFile.c_str());
+    const LPSCENE scene = launch.sceneFile.empty() ? Nyx::LoadScene(firstScene) : Nyx::LoadScene(launch.sceneFile.c_str());
     if (!scene.IsValid())
     {
-        Krom::Shutdown();
+        Nyx::Shutdown();
         return 2;
     }
 
@@ -249,21 +249,21 @@ int main(int argc, char** argv)
         // Each scene also shows every prefab and material of the project: script
         // spawns and material swaps then find their variants in the cache, too,
         // under the lighting of every scene they can appear in.
-        if (!launch.checkScenes) (void)Krom::SpawnShaderWarmupAssets();
+        if (!launch.checkScenes) (void)Nyx::SpawnShaderWarmupAssets();
         // The GI programs too, even if the project starts without GI: a player
         // can switch it on with the quality level High.
-        if (!launch.checkScenes) Krom::SetGlobalIlluminationEnabled(true);
-        Krom::SetParallelShaderCompiles(false);
+        if (!launch.checkScenes) Nyx::SetGlobalIlluminationEnabled(true);
+        Nyx::SetParallelShaderCompiles(false);
         // Small shadow maps, same filter (the filter selects shader variants, the
         // resolution does not): a 6144 atlas next to the editor exhausts the GPU.
         auto smallShadows = [] {
             uint32_t sun = 0, local = 0;
             uint8_t filter = 0;
-            Krom::GetShadowQuality(sun, local, filter);
-            Krom::SetShadowQuality(256u, 256u, filter);
+            Nyx::GetShadowQuality(sun, local, filter);
+            Nyx::SetShadowQuality(256u, 256u, filter);
         };
         smallShadows();
-        const int sceneCount = launch.sceneFile.empty() ? Krom::GetSceneCount() : 1;
+        const int sceneCount = launch.sceneFile.empty() ? Nyx::GetSceneCount() : 1;
         ReportWarmupScene(firstScene, sceneCount);
         int frame = 0;
         int quietFrames = 0;
@@ -271,15 +271,15 @@ int main(int argc, char** argv)
         // Run creates a camera only for the first scene; the warm-up renders every
         // scene, and one without a camera would end it with an error.
         auto ensureCamera = [] {
-            if (!Krom::GetMainCamera().IsValid())
-                (void)Krom::CreateCamera("__WarmupCamera");
+            if (!Nyx::GetMainCamera().IsValid())
+                (void)Nyx::CreateCamera("__WarmupCamera");
         };
         bool sceneError = false;
         int completed = 0;
-        const int result = Krom::Run([&launch, &completed, &sceneError, &frame, &quietFrames, &sceneIndex, sceneCount, smallShadows, ensureCamera](float)
+        const int result = Nyx::Run([&launch, &completed, &sceneError, &frame, &quietFrames, &sceneIndex, sceneCount, smallShadows, ensureCamera](float)
         {
             ++frame;
-            quietFrames = Krom::ShaderCompilesPending() ? 0 : quietFrames + 1;
+            quietFrames = Nyx::ShaderCompilesPending() ? 0 : quietFrames + 1;
             if (frame < kWarmupFramesPerScene || quietFrames < kWarmupQuietFrames)
                 return;
             ++completed;
@@ -289,21 +289,21 @@ int main(int argc, char** argv)
             }
             frame = 0;
             quietFrames = 0;
-            if (++sceneIndex > sceneCount || !Krom::LoadScene(sceneIndex).IsValid())
+            if (++sceneIndex > sceneCount || !Nyx::LoadScene(sceneIndex).IsValid())
             {
                 sceneError = sceneIndex <= sceneCount;
-                Krom::Quit();
+                Nyx::Quit();
                 return;
             }
             ReportWarmupScene(sceneIndex, sceneCount);
             ensureCamera();
             smallShadows();
-            if (!launch.checkScenes) (void)Krom::SpawnShaderWarmupAssets();
+            if (!launch.checkScenes) (void)Nyx::SpawnShaderWarmupAssets();
         });
         // Background shader compiles may still run when Run returns (Quit or an
         // error): Shutdown waits for them before the engine state goes away.
         // Leaving that to static destruction let a worker hang the process.
-        Krom::Shutdown();
+        Nyx::Shutdown();
         return sceneError || (launch.checkScenes && completed != sceneCount) ? 2 : result;
     }
 
@@ -311,7 +311,7 @@ int main(int argc, char** argv)
     if (launch.assetBenchmark)
     {
         namespace m = engine::platform::metrics;
-        const int count = Krom::GetSceneCount();
+        const int count = Nyx::GetSceneCount();
         int index = firstScene;
         int settled = 0;
         bool failed = count < 2;
@@ -334,8 +334,8 @@ int main(int argc, char** argv)
         auto previous = benchmarkStart, start = benchmarkStart;
         bool loading = true;
         int ticks = 0;
-        const int result = Krom::Run([&](float) {
-            if (failed || ++ticks > 36000) { failed = true; Krom::Quit(); return; }
+        const int result = Nyx::Run([&](float) {
+            if (failed || ++ticks > 36000) { failed = true; Nyx::Quit(); return; }
             const auto now = m::Clock::now();
             auto elapsed = [now](auto from) { return std::chrono::duration<double,std::milli>(now-from).count(); };
             // The second tick observes the first frame submitted to the swapchain.
@@ -357,7 +357,7 @@ int main(int argc, char** argv)
             }
             else if (!loading)
             {
-                if (Krom::ShaderCompilesPending())
+                if (Nyx::ShaderCompilesPending())
                 {
                     // A late variant invalidates only this scene's samples.
                     frames.resize((loads.size()-1)*120);
@@ -369,14 +369,14 @@ int main(int argc, char** argv)
             }
             previous = now;
             if (settled < 125) return;
-            if (loads.size() == 11) { Krom::Quit(); return; }
+            if (loads.size() == 11) { Nyx::Quit(); return; }
             index = index%count+1;
             start = m::Clock::now();
             loading = true;
             settled = 0;
-            if (!Krom::LoadScene(index).IsValid()) failed = true;
+            if (!Nyx::LoadScene(index).IsValid()) failed = true;
         });
-        Krom::Shutdown();
+        Nyx::Shutdown();
         for (auto* adapter : adapters) adapter->Release();
         if (failed || result || loads.size()!=11 || frames.size()!=1320) return 3;
         PROCESS_MEMORY_COUNTERS memory{};
@@ -403,13 +403,13 @@ int main(int argc, char** argv)
     }
 #endif
 
-    const int result = Krom::Run([](float)
+    const int result = Nyx::Run([](float)
     {
-        if (Krom::KeyHit(Krom::Key::Escape))
-            Krom::Quit();
+        if (Nyx::KeyHit(Nyx::Key::Escape))
+            Nyx::Quit();
     });
 #ifndef KROM_APP_USE_WEB_PLATFORM
-    Krom::Shutdown();
+    Nyx::Shutdown();
 #endif
     return result;
 }

@@ -1,5 +1,5 @@
 #pragma once
-#include "krom.h"
+#include "nyx.h"
 
 // Main menu or pause menu. Put it on the object with the UI Layout component
 // (main_menu.kui or pause_menu.kui, "Menu" on).

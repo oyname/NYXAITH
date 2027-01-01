@@ -4,7 +4,7 @@ get_filename_component(root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 file(GLOB_RECURSE sources RELATIVE "${root}" "${root}/include/*.hpp" "${root}/include/*.h"
      "${root}/src/*.cpp" "${root}/src/*.hpp" "${root}/src/*.h" "${root}/src/*.inl" "${root}/addons/*.cpp" "${root}/addons/*.hpp")
 foreach(path IN LISTS sources)
-    if(path MATCHES "^src/app/" OR path STREQUAL "include/krom.h")
+    if(path MATCHES "^src/app/" OR path STREQUAL "include/nyx.h")
         continue()
     endif()
     if(path MATCHES "^addons/")

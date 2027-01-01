@@ -42,7 +42,7 @@ public:
     void SetLayers(SpriteLayers layers) { m_layers = std::move(layers); m_layersOwn = true; }
     [[nodiscard]] const SpriteLayers& Layers();
 
-    // A sheet that exists only in memory under name (Krom::LoadAnimSprite):
+    // A sheet that exists only in memory under name (Nyx::LoadAnimSprite):
     // sprites whose image is name use it instead of a .sprite file.
     void DefineSheet(const std::string& name, SpriteSheet sheet);
 

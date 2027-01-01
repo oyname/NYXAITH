@@ -11,7 +11,7 @@
 #include "addons/sprite2d/SpriteSerialization.hpp"
 #include "assets/AssetPipeline.hpp"
 
-namespace Krom::internal {
+namespace Nyx::internal {
 
 namespace {
 
@@ -137,4 +137,4 @@ void Reset2D()
     ResetSprites2D();
 }
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

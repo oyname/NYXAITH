@@ -635,7 +635,7 @@ void KromEditorApp::RegisterMcpTools(engine::mcp::McpServer& server)
     // Opening only reads files. A project is only opened while none is open:
     // switching projects would save the open scene, and saving is the user's.
     server.AddTool({"project_open",
-        "Opens a KROM project while the editor has none open (e.g. right after starting it). "
+        "Opens a NYXAITH project while the editor has none open (e.g. right after starting it). "
         "Without 'path' it opens the project the editor had open last. Finishes when the project "
         "and its start scene are loaded. Refused while another project is open: the user switches "
         "projects in the editor. Writes no project or scene file.",
@@ -3026,7 +3026,7 @@ void KromEditorApp::RegisterMcpTools(engine::mcp::McpServer& server)
 
     // ------------------------------------------------------------- script_api
     server.AddTool({"script_api",
-        "The C++ script API of KROM: the ComponentScript base class (OnStart, OnUpdate, ...) and "
+        "The C++ script API of NYXAITH: the ComponentScript base class (OnStart, OnUpdate, ...) and "
         "IScriptContext (transform, input, physics, spawning, ...). Public member variables of a script "
         "class become inspector fields. Read this before writing a script; the project's Assets/Scripts "
         "folder has working examples. Read only.",

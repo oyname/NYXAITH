@@ -12,7 +12,7 @@
 #include <functional>
 #include <string>
 
-namespace Krom::internal {
+namespace Nyx::internal {
 
 // =============================================================================
 // Hierarchy helpers
@@ -259,7 +259,7 @@ static void ApplyLocalFromWorld(const EntityContext& ctx, LPENTITY entity, const
 }
 
 // =============================================================================
-// krom.h functions
+// nyx.h functions
 // =============================================================================
 
 LPENTITY CreateEntity(engine::ecs::World* world, const char* name)
@@ -928,4 +928,4 @@ LPENTITY GetMainCamera(engine::ecs::World* world)
     return mainCamera.IsValid() ? mainCamera : fallbackCamera;
 }
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

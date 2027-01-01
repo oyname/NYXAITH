@@ -9,7 +9,7 @@ void GameMenu::OnStart(engine::script::IScriptContext& ctx)
 
 void GameMenu::OnUpdate(engine::script::IScriptContext& ctx)
 {
-    if (pauseMenu && !ctx.IsUiShown() && ctx.KeyHit(Krom::Key::Escape))
+    if (pauseMenu && !ctx.IsUiShown() && ctx.KeyHit(Nyx::Key::Escape))
     {
         ctx.ShowUi();
         ctx.SetTimeScale(0.0f);

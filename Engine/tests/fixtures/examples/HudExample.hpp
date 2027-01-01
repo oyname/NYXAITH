@@ -1,5 +1,5 @@
 #pragma once
-#include "krom.h"
+#include "nyx.h"
 
 // Score and health of hud.kui. Put it on the object with the UI Layout component.
 // Other scripts send events to it: ctx.SendEvent(hud, "Score", 10) or

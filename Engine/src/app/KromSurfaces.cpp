@@ -3,7 +3,7 @@
 #include "addons/mesh_renderer/MeshBounds.hpp"
 #include "addons/mesh_renderer/MeshRendererComponents.hpp"
 
-namespace Krom::internal {
+namespace Nyx::internal {
 
 engine::assets::SubMeshData* GetSurfaceSubmesh(const SurfaceContext& ctx, LPSURFACE surface)
 {
@@ -164,4 +164,4 @@ int CountTriangles(const SurfaceContext& ctx, LPSURFACE surface)
     return submesh ? static_cast<int>(submesh->indices.size() / 3u) : 0;
 }
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

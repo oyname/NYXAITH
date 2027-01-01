@@ -1,6 +1,6 @@
-# KROM ENGINE API REFERENCE
+# NYXAITH ENGINE API REFERENCE
 
-This reference describes how to use the KROM ENGINE API.
+This reference describes how to use the NYXAITH ENGINE API.
 
 The focus is on the direct engine path:
 - engine initialization and the frame loop
@@ -30,7 +30,7 @@ For architecture and high-level usage flow, see the API Overview.
 
 ## 1. Window and Platform
 
-KROM does not expose a single Win32 window class. Windowing goes through a
+NYXAITH does not expose a single Win32 window class. Windowing goes through a
 platform-neutral abstraction (`IPlatform` creates an `IWindow`); concrete platforms
 are Win32 (`platform::win32::Win32Platform`), GLFW (`platform::GLFWPlatform`), and a
 headless platform for tests (`NullPlatform`).
@@ -50,7 +50,7 @@ struct WindowDesc
     WindowMode  windowMode        = WindowMode::Windowed;
     uint32_t    framebufferWidth  = 1280u;
     uint32_t    framebufferHeight = 720u;
-    std::string title             = "KROM Engine";
+    std::string title             = "NYXAITH";
     MonitorRect monitor{};                  // invalid (default): the platform decides
     PresentMode presentMode       = PresentMode::SmoothVSync;
 };
@@ -138,7 +138,7 @@ You call `Initialize()` yourself, then pass the `IPlatform&` into
 
 ## 2. Input
 
-KROM input is **instance-based** (no global/static input state). You obtain the active
+NYXAITH input is **instance-based** (no global/static input state). You obtain the active
 `IInput` from the platform, or via `loop.GetInput()`.
 
 ### `platform::Key` / `platform::MouseButton` / `platform::GamepadButton`
@@ -308,7 +308,7 @@ public:
 
 ## 5. Render Features / AddOns — `RenderSystem`
 
-KROM is AddOn-based: the renderer only extracts and draws what registered **features**
+NYXAITH is AddOn-based: the renderer only extracts and draws what registered **features**
 describe. Register them on the loop's `RenderSystem` before `Initialize`.
 
 ```cpp
@@ -638,7 +638,7 @@ struct LightComponent
 };
 ```
 
-`Krom::CreateAreaLight(name, position, eulerDeg, color, intensity, range, width, height)`
+`Nyx::CreateAreaLight(name, position, eulerDeg, color, intensity, range, width, height)`
 creates a one-sided rectangle facing local −Z. Width and height are in metres,
 independent of transform scale. Rotate the entity to aim the panel. Intensity
 controls radiance, so increasing its area increases the light it emits. Range
@@ -887,7 +887,7 @@ MaterialHandle h = MaterialRuntimeBridge::RegisterMaterial(ms, std::move(desc), 
 
 ## 12. Post-Processing, Offscreen Rendering, and Environment
 
-KROM has **no** generic "create post-process pass" API. Post effects are either stages
+NYXAITH has **no** generic "create post-process pass" API. Post effects are either stages
 of the standard forward frame (bloom, auto exposure, tonemap, post-AA) or dedicated
 AddOns (GTAO, contact shadows, SSR, outline), toggled per view. Per-scene post-process
 values (exposure, color grading, bloom) come from the post-process volume components
@@ -1006,7 +1006,7 @@ if (!platform.Initialize())
     return;
 
 platform::WindowDesc desc{};
-desc.width = 1280u; desc.height = 720u; desc.title = "KROM";
+desc.width = 1280u; desc.height = 720u; desc.title = "NYXAITH";
 
 events::EventBus bus;                       // optional
 renderer::IDevice::DeviceDesc deviceDesc{};
@@ -1140,12 +1140,12 @@ In a component script, use the context passed to `OnUpdate`. A first-person came
 read relative movement without holding a mouse button.
 
 ```cpp
-if (ctx.KeyHit(Krom::Key::Escape))
+if (ctx.KeyHit(Nyx::Key::Escape))
 {
     ctx.QuitGame();
     return;
 }
-ctx.SetMouseMode(Krom::MouseMode::Locked);
+ctx.SetMouseMode(Nyx::MouseMode::Locked);
 const auto movement = ctx.MouseDelta();
 ```
 
@@ -1159,8 +1159,8 @@ const auto movement = ctx.MouseDelta();
 `ctx.CenterMouse()` moves the pointer once to the centre of the game view.
 The desktop host applies requests after the update. Menus and loss of game focus
 temporarily release capture. Replacing the scene resets the mode to `Normal`.
-In the standalone C++ wrapper, use `Krom::SetMouseMode(mode)`, `Krom::CenterMouse()`
-and `Krom::Quit()`. In a script, `ctx.QuitGame()` stops Play in the editor and
+In the standalone C++ wrapper, use `Nyx::SetMouseMode(mode)`, `Nyx::CenterMouse()`
+and `Nyx::Quit()`. In a script, `ctx.QuitGame()` stops Play in the editor and
 closes the standalone game.
 
 ### Forces and the frame rate
@@ -1177,7 +1177,7 @@ frames have no step, at 30 FPS each frame has two). For that reason:
 ```cpp
 void OnFixedUpdate(engine::script::IScriptContext& ctx) override
 {
-    if (ctx.KeyDown(Krom::Key::Space))
+    if (ctx.KeyDown(Nyx::Key::Space))
         ctx.AddForce({0.f, thrust, 0.f});   // N, over this 1/60 s step
 }
 ```
@@ -1244,7 +1244,7 @@ public:
 
     void OnUpdate(engine::script::IScriptContext& ctx) override
     {
-        if (ctx.KeyHit(Krom::Key::Space))
+        if (ctx.KeyHit(Nyx::Key::Space))
             ctx.AddImpulse({0.f, jumpImpulse, 0.f});
     }
 
@@ -1302,11 +1302,11 @@ every member is optional: `world`, `input`, `instantiatePrefab`, `pendingDestroy
 `pendingEvents`, `clock` (`ScriptClock*`: scaled/unscaled delta and time, fixed delta,
 frame count, time scale, physics interpolation).
 
-From `krom.h` the same settings are reachable outside scripts: `SetTimeScale(scale)` /
+From `nyx.h` the same settings are reachable outside scripts: `SetTimeScale(scale)` /
 `GetTimeScale()` and `SetPhysicsInterpolation(enabled)` / `GetPhysicsInterpolation()`.
 These free functions exist only in the runtime. Project scripts are also compiled into the
-editor (for the inspector), which does not link the `krom.h` implementation — so scripts
-must use the context (`ctx.SetTimeScale`, `ctx.SetPhysicsInterpolation`), never `Krom::`
+editor (for the inspector), which does not link the `nyx.h` implementation — so scripts
+must use the context (`ctx.SetTimeScale`, `ctx.SetPhysicsInterpolation`), never `Nyx::`
 functions, or the editor fails to link.
 
 ---
@@ -1486,10 +1486,10 @@ struct CharacterControllerComponent
 ```cpp
 void OnUpdate(engine::script::IScriptContext& ctx) override
 {
-    const engine::math::Vec3 input{ ctx.Axis(Krom::Key::A, Krom::Key::D), 0.f,
-                                    -ctx.Axis(Krom::Key::S, Krom::Key::W) };
+    const engine::math::Vec3 input{ ctx.Axis(Nyx::Key::A, Nyx::Key::D), 0.f,
+                                    -ctx.Axis(Nyx::Key::S, Nyx::Key::W) };
     ctx.SetMoveVelocity(ctx.GetRotation().Rotate(input) * 4.f);   // m/s, Y ignored
-    if (ctx.KeyHit(Krom::Key::Space) && ctx.IsGrounded())
+    if (ctx.KeyHit(Nyx::Key::Space) && ctx.IsGrounded())
         ctx.Jump(5.f);
 }
 ```

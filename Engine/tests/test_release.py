@@ -24,7 +24,7 @@ class Packages(unittest.TestCase):
                      "include/EditorAddon.h", "sources/app/editor_scene_runtime.cpp", "Examples/addons/SceneMeter/SceneMeter.cpp", "Examples/addons/EDITOR_PACKAGES.md",
                      "bin/krom_addon_host.exe", "bin/Addons/SceneMeter/SceneMeter.dll", "bin/Addons/SceneMeter/addon.manifest",
                      "bin/Addons/ViewTools/addon.manifest", "bin/Addons/ViewTools/ViewTools.kas",
-                     "bin/krom_editor_dx11.exe", "bin/krom_editor_dx12.exe", "bin/krom_editor_vulkan.exe"]:
+                     "bin/nyxaith_editor_dx11.exe", "bin/nyxaith_editor_dx12.exe", "bin/nyxaith_editor_vulkan.exe"]:
             p = self.sdk / name
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(b"fixture")
@@ -53,7 +53,7 @@ class Packages(unittest.TestCase):
             path = next(self.out.glob(kind + "-*.zip"))
             with zipfile.ZipFile(path) as archive:
                 self.assertEqual(any("/Examples/" in s for s in archive.namelist()), kind == "sdk")
-                self.assertEqual(sum("krom_editor_" in s for s in archive.namelist()), 3 if kind == "editor" else 0)
+                self.assertEqual(sum("nyxaith_editor_" in s for s in archive.namelist()), 3 if kind == "editor" else 0)
             self.assertEqual(path.with_suffix(".sha256").read_text().split()[0],
                              hashlib.sha256(path.read_bytes()).hexdigest())
             with self.assertRaises(FileExistsError):
@@ -64,7 +64,7 @@ class Packages(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.pack(self.root, self.out, "editor", self.sdk)
         (self.sdk / "Private").rmdir()
-        (self.sdk / "bin/krom_editor_dx11.exe").unlink()
+        (self.sdk / "bin/nyxaith_editor_dx11.exe").unlink()
         with self.assertRaises(ValueError):
             release.pack(self.root, self.out, "editor", self.sdk)
 

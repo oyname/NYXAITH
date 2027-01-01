@@ -1,5 +1,5 @@
 #pragma once
-#include "krom.h"
+#include "nyx.h"
 #include "KromRenderSettings.hpp"
 #include "KromRuntimeMaterials.hpp"
 
@@ -10,12 +10,12 @@
 
 #include <filesystem>
 
-// Engine setup steps of Krom::Graphics() that only configure existing objects:
+// Engine setup steps of Nyx::Graphics() that only configure existing objects:
 // registering the component types, registering the render features chosen by
 // GraphicsConfig, and the default tonemap material. The module owns no state.
 // The steps that create the objects of the wrapper State (platform, render loop,
 // asset pipeline, world) and their order stay in EnsureInitialized().
-namespace Krom::internal {
+namespace Nyx::internal {
 
 // References into the wrapper State; built per call, never stored.
 struct EngineSetupContext
@@ -44,4 +44,4 @@ bool InitializeTonemapMaterial(const RuntimeMaterialContext& materials,
                                engine::renderer::RenderSystem& renderSystem,
                                engine::renderer::MaterialSystem& materialSystem);
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

@@ -98,7 +98,7 @@ struct EditorLoadingSmokeTest final : IAppScene
         sdkProject = app.m_projectRoot;
         std::filesystem::create_directories(sdkProject / "Assets/Scripts");
         std::ofstream(sdkProject / "Assets/Scripts/SdkProbe.hpp") <<
-            "#pragma once\n#include \"krom.h\"\nclass SdkProbe final : public engine::script::ComponentScript {\n"
+            "#pragma once\n#include \"nyx.h\"\nclass SdkProbe final : public engine::script::ComponentScript {\n"
             "public: void OnUpdate(engine::script::IScriptContext&) override; };\n// KROM_SCRIPT(SdkProbe)\n";
         std::ofstream(sdkProject / "Assets/Scripts/SdkProbe.cpp") <<
             "#include \"SdkProbe.hpp\"\nvoid SdkProbe::OnUpdate(engine::script::IScriptContext& ctx) { ctx.SetPosition({4.f, 0.f, 0.f}); }\n";
@@ -4991,7 +4991,7 @@ struct EditorLoadingSmokeTest final : IAppScene
                 std::filesystem::copy(source / "Assets/Scripts", root / "Assets/Scripts", std::filesystem::copy_options::recursive);
             std::filesystem::create_directories(root / "Assets/Scripts");
             std::ofstream(root / "Assets/Scripts/CodexReloadProbe.hpp") <<
-                "#pragma once\n#include \"krom.h\"\nclass CodexReloadProbe final : public engine::script::ComponentScript {\n"
+                "#pragma once\n#include \"nyx.h\"\nclass CodexReloadProbe final : public engine::script::ComponentScript {\n"
                 "public: float amount = 1.f; void OnUpdate(engine::script::IScriptContext&) override; };\n"
                 "// KROM_SCRIPT(CodexReloadProbe)\n// KROM_FIELD(CodexReloadProbe, amount, Float)\n";
             WriteReloadProbe(11);

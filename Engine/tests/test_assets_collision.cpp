@@ -1598,7 +1598,7 @@ static void TestMeshBoundsCacheFollowsGeometryChanges(test::TestContext& ctx)
     mesh.ComputeBounds(lo, hi);
     CHECK(ctx, hi.x == 1.f && hi.y == 2.f && hi.z == 3.f);
 
-    // Appended vertex (krom.h AddVertex): the array size changes.
+    // Appended vertex (nyx.h AddVertex): the array size changes.
     mesh.submeshes[0].positions.insert(mesh.submeshes[0].positions.end(), { 5.f, 0.f, 0.f });
     mesh.ComputeBounds(lo, hi);
     CHECK(ctx, hi.x == 5.f);

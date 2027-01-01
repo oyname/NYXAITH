@@ -669,7 +669,7 @@ public:
     // Sprites and 2D cameras (null, if the runtime has no 2D). See Set2DMode.
     [[nodiscard]] virtual ISprite2DService* GetSprites2D() noexcept { return nullptr; }
 
-    // Like Krom::SetMouseMode and Krom::CenterMouse. Menus and focus loss suspend capture.
+    // Like Nyx::SetMouseMode and Nyx::CenterMouse. Menus and focus loss suspend capture.
     virtual void SetMouseMode(platform::MouseMode) {}
     virtual void CenterMouse() {}
 

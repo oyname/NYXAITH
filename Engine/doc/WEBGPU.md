@@ -28,5 +28,5 @@ Chrome on Linux can report no WebGPU adapter. Open `chrome://flags/#enable-vulka
 To export without the editor:
 
 ```sh
-python3 Engine/tools/web_export.py /path/to/project --editor /path/to/krom_editor_vulkan
+python3 Engine/tools/web_export.py /path/to/project --editor /path/to/nyxaith_editor_vulkan
 ```

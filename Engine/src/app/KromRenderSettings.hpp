@@ -1,5 +1,5 @@
 #pragma once
-#include "krom.h"
+#include "nyx.h"
 
 #include "addons/contact_shadow/ContactShadowFeature.hpp"
 #include "addons/forward/ForwardAntiAliasing.hpp"
@@ -23,11 +23,11 @@
 #include <optional>
 #include <string>
 
-// Render options of the krom.h wrapper (SetTonemapping, SetMsaa, SetQualityLevel,
+// Render options of the nyx.h wrapper (SetTonemapping, SetMsaa, SetQualityLevel,
 // ...): the values the render add-ons read, the project and scene values applied
 // to them, a player's quality level and the post-process volume blend.
 // The functions only see RenderSettingsState, not the wrapper State.
-namespace Krom::internal {
+namespace Nyx::internal {
 
 // Bloom strength of the forward feature (base of the post-process volumes).
 inline constexpr float kRuntimeBloomIntensity = 0.12f;
@@ -37,7 +37,7 @@ inline constexpr float kRuntimeBloomIntensity = 0.12f;
 // shadows, probes) are filled in by their features and stay null without them.
 struct RenderSettingsState
 {
-    // Read every frame by the forward tonemap pass (Krom::SetTonemapping, scene files).
+    // Read every frame by the forward tonemap pass (Nyx::SetTonemapping, scene files).
     std::shared_ptr<engine::renderer::addons::forward::TonemapSettings> tonemapSettings =
         std::make_shared<engine::renderer::addons::forward::TonemapSettings>();
     // What the tonemap pass reads: tonemapSettings with the post-process volumes
@@ -79,11 +79,11 @@ struct RenderSettingsState
     // Shadow resolution and filter of the quality level (read by the shadow add-on).
     std::shared_ptr<engine::addons::shadow::ShadowQualitySettings> shadowQuality =
         std::make_shared<engine::addons::shadow::ShadowQualitySettings>();
-    // Quality level a player picked (Krom::SetQualityLevel, scripts), remembered on
+    // Quality level a player picked (Nyx::SetQualityLevel, scripts), remembered on
     // this computer (user-settings.json); replaces the project's level options.
     // Not used by runs started from the editor (editor live state).
     std::optional<engine::RenderQualityLevel> userQualityLevel;
-    // BRDF options of the PBR shaders (Krom::SetShading, scene files).
+    // BRDF options of the PBR shaders (Nyx::SetShading, scene files).
     std::shared_ptr<engine::renderer::addons::forward::ShadingSettings> shadingSettings =
         std::make_shared<engine::renderer::addons::forward::ShadingSettings>();
     // Local reflection probes (baked .kprobe files below the asset root).
@@ -134,7 +134,7 @@ void ApplyPostProcessVolumes(RenderSettingsState& render,
 void LoadUserGameSettings(RenderSettingsState& render, const std::string& windowTitle);
 void SaveUserGameSettings(const RenderSettingsState& render, const std::string& windowTitle);
 
-// --- krom.h functions --------------------------------------------------------
+// --- nyx.h functions --------------------------------------------------------
 
 void SetTonemapping(RenderSettingsState& render,
                     engine::renderer::addons::forward::TonemapOperator op, float exposureEv);
@@ -179,4 +179,4 @@ void SetProbeDebugView(RenderSettingsState& render, uint32_t view);
 [[nodiscard]] engine::script::RenderSettings GetScriptRenderSettings(const RenderSettingsState& render);
 void SetScriptRenderSettings(RenderSettingsState& render, const engine::script::RenderSettings& in);
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

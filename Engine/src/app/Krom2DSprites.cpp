@@ -1,10 +1,10 @@
 // =============================================================================
 // KROM Engine - src/app/Krom2DSprites.cpp
-// Krom:: pictures and sprite entities (krom2d.h). A LPSPRITE names what a
+// Nyx:: pictures and sprite entities (nyx2d.h). A LPSPRITE names what a
 // SpriteComponent shows: a picture path, a .sprite path, or for
 // LoadAnimSprite a sheet that exists only in memory ("path#WxH[xN]").
 // =============================================================================
-#include "krom2d.h"
+#include "nyx2d.h"
 #include "KromEntityApi.hpp"
 #include "src/app/Krom2DSetup.hpp"
 
@@ -19,7 +19,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace Krom {
+namespace Nyx {
 
 namespace {
 
@@ -131,7 +131,7 @@ LPSPRITE LoadSprite(const char* path)
 {
     if (!path || path[0] == '\0' || !LiveWorld())
     {
-        engine::Debug::LogWarning("krom2d.h: LoadSprite needs a path and Graphics() first");
+        engine::Debug::LogWarning("nyx2d.h: LoadSprite needs a path and Graphics() first");
         return NULL_SPRITE;
     }
     SpriteRecord record;
@@ -158,7 +158,7 @@ LPSPRITE LoadAnimSprite(const char* path, int frameWidth, int frameHeight, int f
 {
     if (!path || path[0] == '\0' || frameWidth <= 0 || frameHeight <= 0 || frames < 0 || !LiveWorld())
     {
-        engine::Debug::LogWarning("krom2d.h: LoadAnimSprite needs a path, a frame size and Graphics() first");
+        engine::Debug::LogWarning("nyx2d.h: LoadAnimSprite needs a path, a frame size and Graphics() first");
         return NULL_SPRITE;
     }
     SpriteRecord record;
@@ -548,4 +548,4 @@ const std::string* SpriteName2D(LPSPRITE sprite)
 
 } // namespace internal
 
-} // namespace Krom
+} // namespace Nyx

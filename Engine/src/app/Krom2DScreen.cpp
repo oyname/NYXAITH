@@ -1,9 +1,9 @@
 // =============================================================================
 // KROM Engine - src/app/Krom2DScreen.cpp
-// Krom:: screen commands of 2D games (krom2d.h): background colour and text in
+// Nyx:: screen commands of 2D games (nyx2d.h): background colour and text in
 // virtual pixels, like color()/cls() and print() in giDX2D.
 // =============================================================================
-#include "krom2d.h"
+#include "nyx2d.h"
 #include "src/app/Krom2DSetup.hpp"
 
 #include "addons/camera/CameraComponents.hpp"
@@ -13,7 +13,7 @@
 
 #include <algorithm>
 
-namespace Krom {
+namespace Nyx {
 
 namespace {
 
@@ -79,4 +79,4 @@ float TextWidth2D(const char* text, float size)
     return ctx.text->Measure(text, size * map.scale).x / map.scale;
 }
 
-} // namespace Krom
+} // namespace Nyx

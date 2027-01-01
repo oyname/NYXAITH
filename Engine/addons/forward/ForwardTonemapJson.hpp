@@ -3,7 +3,7 @@
 // KROM Engine - addons/forward/ForwardTonemapJson.hpp
 // Scene keys of the exposure mode and the auto-exposure limits ("environment"
 // block of editor scenes and .kscene files). Header only, for the editor and the
-// krom.h runtime, which both read scene JSON.
+// nyx.h runtime, which both read scene JSON.
 // =============================================================================
 #include "addons/forward/ForwardTonemap.hpp"
 #include "serialization/SceneSerializer.hpp"

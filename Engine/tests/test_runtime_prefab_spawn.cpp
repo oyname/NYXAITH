@@ -1,4 +1,4 @@
-// Opt-in integration test of the prefab spawn of the krom.h wrapper against the
+// Opt-in integration test of the prefab spawn of the nyx.h wrapper against the
 // real runtime: the export warm-up SpawnShaderWarmupAssets (every prefab without
 // scripts and one cube per .mat below the asset root, in front of the main
 // camera; prefab cameras do not take over) and the script spawn it shares the
@@ -6,7 +6,7 @@
 // in out/krom-prefab-spawn-test. Start from the repository directory; the DX11
 // window stays hidden. The checks document the current behaviour of the
 // wrapper, oddities included (marked "current behaviour").
-#include "krom.h"
+#include "nyx.h"
 #include "addons/camera/CameraComponents.hpp"
 #include "addons/mesh_renderer/MeshRendererComponents.hpp"
 #include "addons/script/ComponentScript.hpp"
@@ -91,8 +91,8 @@ std::string MaterialText(const char* color)
 std::vector<LPENTITY> EntitiesNamed(const char* name)
 {
     std::vector<LPENTITY> result;
-    Krom::GetWorld().ForEachAlive([&](LPENTITY entity) {
-        const char* entityName = Krom::GetName(entity);
+    Nyx::GetWorld().ForEachAlive([&](LPENTITY entity) {
+        const char* entityName = Nyx::GetName(entity);
         if (entityName && std::string(entityName) == name)
             result.push_back(entity);
     });
@@ -101,20 +101,20 @@ std::vector<LPENTITY> EntitiesNamed(const char* name)
 
 Vec3 WorldPosition(LPENTITY entity)
 {
-    const auto* world = Krom::GetComponent<engine::WorldTransformComponent>(entity);
+    const auto* world = Nyx::GetComponent<engine::WorldTransformComponent>(entity);
     return world ? world->position : Vec3{-999.0f, -999.0f, -999.0f};
 }
 
 size_t ScriptCount(LPENTITY entity)
 {
-    const auto* list = Krom::GetComponent<engine::script::ScriptList>(entity);
+    const auto* list = Nyx::GetComponent<engine::script::ScriptList>(entity);
     return list ? list->Count() : 0u;
 }
 
 // Entries of the script list with a script object (name-only entries have none).
 size_t LiveScriptCount(LPENTITY entity)
 {
-    const auto* list = Krom::GetComponent<engine::script::ScriptList>(entity);
+    const auto* list = Nyx::GetComponent<engine::script::ScriptList>(entity);
     size_t count = 0u;
     if (list)
         for (const auto& instance : list->Instances())
@@ -155,28 +155,28 @@ int main()
     check(!ec && std::filesystem::exists(assetRoot / "Models/cubue2.glb"), "test setup: scratch asset root");
 
     // --- Before Graphics() --------------------------------------------------------
-    Krom::SetAssetRoot(assetRoot);
-    check(Krom::SpawnShaderWarmupAssets() == 0, "SpawnShaderWarmupAssets before Graphics returns 0");
+    Nyx::SetAssetRoot(assetRoot);
+    check(Nyx::SpawnShaderWarmupAssets() == 0, "SpawnShaderWarmupAssets before Graphics returns 0");
 
-    Krom::SetShaderCacheDir(scratch / "shader-bin");
-    Krom::GraphicsConfig config{};
-    config.backend = Krom::Renderer::DX11;
+    Nyx::SetShaderCacheDir(scratch / "shader-bin");
+    Nyx::GraphicsConfig config{};
+    config.backend = Nyx::Renderer::DX11;
     config.visible = false;
     config.audioDevice = false;
     config.width = 64;
     config.height = 64;
-    if (!Krom::Graphics(config))
+    if (!Nyx::Graphics(config))
         return 2;
-    Krom::RegisterScriptClass<WarmupCounter>("WarmupCounter");
-    Krom::RegisterScriptClass<Spawner>("Spawner");
+    Nyx::RegisterScriptClass<WarmupCounter>("WarmupCounter");
+    Nyx::RegisterScriptClass<Spawner>("Spawner");
 
     // --- Asset root without prefabs or materials ----------------------------------
-    Krom::SetAssetRoot(emptyRoot);
-    check(Krom::SpawnShaderWarmupAssets() == 0, "an asset root without .prefab / .mat spawns nothing");
-    Krom::SetAssetRoot(assetRoot);
+    Nyx::SetAssetRoot(emptyRoot);
+    check(Nyx::SpawnShaderWarmupAssets() == 0, "an asset root without .prefab / .mat spawns nothing");
+    Nyx::SetAssetRoot(assetRoot);
 
     // --- Without a main camera: everything at the origin ----------------------------
-    const int spawnedNoCamera = Krom::SpawnShaderWarmupAssets();
+    const int spawnedNoCamera = Nyx::SpawnShaderWarmupAssets();
     std::printf("INFO: spawned without camera: %d\n", spawnedNoCamera);
     check(spawnedNoCamera == 5, "3 prefabs + 2 materials spawned, the broken prefab and the .txt skipped");
     const std::vector<LPENTITY> camRoots = EntitiesNamed("CamRoot");
@@ -193,9 +193,9 @@ int main()
     check(allAtOrigin, "without a main camera everything is placed at the origin");
     check(!scriptedRoots.empty() && ScriptCount(scriptedRoots[0]) == 1u && LiveScriptCount(scriptedRoots[0]) == 0u,
           "the warm-up instantiates prefabs without script objects (a name-only entry stays, current behaviour)");
-    const auto* prefabCamera = camRoots.empty() ? nullptr : Krom::GetComponent<engine::CameraComponent>(camRoots[0]);
+    const auto* prefabCamera = camRoots.empty() ? nullptr : Nyx::GetComponent<engine::CameraComponent>(camRoots[0]);
     check(prefabCamera && !prefabCamera->isMainCamera, "a camera inside a prefab is not the main camera");
-    check(!camRoots.empty() && Krom::GetMainCamera() == camRoots[0],
+    check(!camRoots.empty() && Nyx::GetMainCamera() == camRoots[0],
           "GetMainCamera then falls back to the prefab camera (no camera is main, current behaviour)");
 
     LPMESH cubeMesh = NULL_MESH;
@@ -203,8 +203,8 @@ int main()
     std::vector<LPMATERIAL> cubeMaterials;
     for (const LPENTITY cube : materialCubes)
     {
-        const auto* mesh = Krom::GetComponent<engine::MeshComponent>(cube);
-        const auto* material = Krom::GetComponent<engine::MaterialComponent>(cube);
+        const auto* mesh = Nyx::GetComponent<engine::MeshComponent>(cube);
+        const auto* material = Nyx::GetComponent<engine::MaterialComponent>(cube);
         if (!mesh || !material || !material->material.IsValid())
         {
             cubesShareMesh = false;
@@ -217,8 +217,8 @@ int main()
     }
     check(cubesShareMesh && cubeMesh.IsValid(), "the material cubes of one call share one cube mesh");
     check(cubeMaterials.size() == 2u && cubeMaterials[0] != cubeMaterials[1], "each cube has its own material");
-    const LPMATERIAL redLoaded = Krom::LoadMaterial("Materials/red.mat");
-    const LPMATERIAL greenLoaded = Krom::LoadMaterial("Materials/sub/green.mat");
+    const LPMATERIAL redLoaded = Nyx::LoadMaterial("Materials/red.mat");
+    const LPMATERIAL greenLoaded = Nyx::LoadMaterial("Materials/sub/green.mat");
     check(redLoaded.IsValid() && greenLoaded.IsValid() && cubeMaterials.size() == 2u &&
           cubeMaterials[0] != redLoaded && cubeMaterials[0] != greenLoaded &&
           cubeMaterials[1] != redLoaded && cubeMaterials[1] != greenLoaded,
@@ -226,16 +226,16 @@ int main()
 
     for (const auto* list : {&camRoots, &plainRoots, &scriptedRoots, &materialCubes})
         for (const LPENTITY entity : *list)
-            (void)Krom::DestroyEntity(entity);
+            (void)Nyx::DestroyEntity(entity);
 
     // --- With a main camera: in front of it, the camera stays main -------------------
-    const LPENTITY camera = Krom::CreateCamera("Camera", {0.0f, 2.0f, 6.0f});
-    Krom::LookAt(camera, Vec3{0.0f, 0.0f, 0.0f});
-    Krom::CreateDirectionalLight("Sun", {0.0f, 5.0f, 5.0f}, {-45.0f, 30.0f, 0.0f});
-    const int spawnedWithCamera = Krom::SpawnShaderWarmupAssets();
+    const LPENTITY camera = Nyx::CreateCamera("Camera", {0.0f, 2.0f, 6.0f});
+    Nyx::LookAt(camera, Vec3{0.0f, 0.0f, 0.0f});
+    Nyx::CreateDirectionalLight("Sun", {0.0f, 5.0f, 5.0f}, {-45.0f, 30.0f, 0.0f});
+    const int spawnedWithCamera = Nyx::SpawnShaderWarmupAssets();
     check(spawnedWithCamera == 5, "second call spawns the same 5 objects again");
-    check(Krom::GetMainCamera() == camera, "the main camera stays main after a prefab camera was spawned");
-    const auto* mainCamera = Krom::GetComponent<engine::CameraComponent>(camera);
+    check(Nyx::GetMainCamera() == camera, "the main camera stays main after a prefab camera was spawned");
+    const auto* mainCamera = Nyx::GetComponent<engine::CameraComponent>(camera);
     check(mainCamera && mainCamera->isMainCamera, "isMainCamera of the main camera is still set");
 
     const Vec3 toTarget = Vec3{0.0f, -2.0f, -6.0f};
@@ -252,24 +252,24 @@ int main()
           "prefabs are placed 4 units in front of the main camera");
     check(materialCubes2.size() == 2u && NearVec(cubePos, expected, 1.0e-2f),
           "material cubes are placed 4 units in front of the main camera");
-    const auto* bounds = materialCubes2.empty() ? nullptr : Krom::GetComponent<engine::BoundsComponent>(materialCubes2[0]);
+    const auto* bounds = materialCubes2.empty() ? nullptr : Nyx::GetComponent<engine::BoundsComponent>(materialCubes2[0]);
     check(bounds != nullptr, "material cubes have bounds right after the call");
 
     // --- Frames: warm-up scripts stay off, a script spawn attaches scripts ------------
-    const LPENTITY spawnerEntity = Krom::CreateEntity("SpawnerEntity");
-    check(Krom::AddScript(spawnerEntity, "Spawner"), "test setup: spawner script");
+    const LPENTITY spawnerEntity = Nyx::CreateEntity("SpawnerEntity");
+    check(Nyx::AddScript(spawnerEntity, "Spawner"), "test setup: spawner script");
     int frame = 0;
     int countAfterWarmupFrames = -1;
-    const int runResult = Krom::Run([&](float) {
+    const int runResult = Nyx::Run([&](float) {
         ++frame;
         if (frame == 4)
             countAfterWarmupFrames = g_counterUpdates;
         if (frame == 8)
-            Krom::Quit();
+            Nyx::Quit();
     });
     std::printf("INFO: counter updates %d (at frame 4: %d)\n", g_counterUpdates, countAfterWarmupFrames);
     check(runResult == 0 && frame == 8, "eight frames render with the warm-up objects");
-    check(g_scriptSpawnDone && Krom::IsAlive(g_scriptSpawnRoot), "ctx.InstantiatePrefab spawns the scripted prefab");
+    check(g_scriptSpawnDone && Nyx::IsAlive(g_scriptSpawnRoot), "ctx.InstantiatePrefab spawns the scripted prefab");
     check(LiveScriptCount(g_scriptSpawnRoot) == 1u, "the script spawn attaches the prefab's script");
     check(g_counterUpdates <= frame - 1 && countAfterWarmupFrames <= 3,
           "only the script-spawned copy runs its script (at most one update per frame after the spawn)");
@@ -282,7 +282,7 @@ int main()
     check(warmupScriptless && EntitiesNamed("ScriptedRoot").size() == 2u,
           "the warm-up copy of the scripted prefab still has no script");
 
-    Krom::Shutdown();
+    Nyx::Shutdown();
     std::filesystem::remove_all(scratch, ec);
     std::printf("%d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;

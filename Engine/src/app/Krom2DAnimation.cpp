@@ -1,10 +1,10 @@
 // =============================================================================
 // KROM Engine - src/app/Krom2DAnimation.cpp
-// Krom:: sprite animation (krom2d.h): plays the clips of a sprite sheet on a
+// Nyx:: sprite animation (nyx2d.h): plays the clips of a sprite sheet on a
 // sprite entity. The frames advance before the tick callback of each frame
 // (Update2DAnimations); SpriteEvent sees the events of that frame.
 // =============================================================================
-#include "krom2d.h"
+#include "nyx2d.h"
 #include "src/app/Krom2DSetup.hpp"
 
 #include "addons/sprite2d/SpriteAnimation.hpp"
@@ -12,7 +12,7 @@
 
 #include <cmath>
 
-namespace Krom {
+namespace Nyx {
 
 namespace {
 
@@ -59,4 +59,4 @@ bool SpriteEvent(LPENTITY entity, const char* event)
     return engine::sprite2d::HasSpriteAnimEvent(internal::AnimationEvents2D(), entity, event);
 }
 
-} // namespace Krom
+} // namespace Nyx

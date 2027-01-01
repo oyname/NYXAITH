@@ -26,7 +26,7 @@ using engine::PathFromUtf8;
 using engine::PathToGenericUtf8;
 using engine::PathToUtf8;
 
-namespace Krom::internal {
+namespace Nyx::internal {
 
 // =============================================================================
 // Helpers
@@ -107,12 +107,12 @@ static bool IsRegularFile(const std::filesystem::path& path)
 
 static void LogFileNotFound(const engine::assets::AssetPipeline& assetPipeline, const char* path, const char* caller)
 {
-    engine::Debug::LogError("krom.h: %s: file not found: '%s' (resolved: '%s')",
+    engine::Debug::LogError("nyx.h: %s: file not found: '%s' (resolved: '%s')",
         caller, path, PathToGenericUtf8(ResolveAssetPath(assetPipeline, path)).c_str());
 }
 
 // True if the path names an existing file; otherwise logs one error naming the
-// calling krom.h function and the path.
+// calling nyx.h function and the path.
 static bool AssetFileExists(const engine::assets::AssetPipeline& assetPipeline, const char* path, const char* caller)
 {
     if (IsRegularFile(ResolveAssetPath(assetPipeline, path)))
@@ -232,7 +232,7 @@ LPENTITY CreateEntityFromAsset(const AssetContext& ctx, const char* path, const 
     // (text mesh format of AssetPipeline::ReloadMesh, .kmesh).
     if (!ctx.assetPipeline->HasMeshImporterFor(path))
     {
-        engine::Debug::Log("krom.h: CreateEntityFromAsset: no model importer for '%s', loading it as a simple mesh", path);
+        engine::Debug::Log("nyx.h: CreateEntityFromAsset: no model importer for '%s', loading it as a simple mesh", path);
         const LPENTITY entity = CreateEntity(ctx.world, (name && name[0] != '\0') ? name : path);
         if (!entity.IsValid())
             return NULL_LPENTITY;
@@ -251,7 +251,7 @@ LPENTITY CreateEntityFromAsset(const AssetContext& ctx, const char* path, const 
     if (!bundle.Ok())
     {
         // ImportBundle already logged the importer error (bundle.error).
-        engine::Debug::LogError("krom.h: CreateEntityFromAsset: import of '%s' failed", path);
+        engine::Debug::LogError("nyx.h: CreateEntityFromAsset: import of '%s' failed", path);
         return NULL_LPENTITY;
     }
 
@@ -304,7 +304,7 @@ LPENTITY CreateEntityFromAsset(const AssetContext& ctx, const char* path, const 
                     internal::CreateRuntimeLitMaterialFromAssets(ctx.materials, *meshAsset, materialAsset, runtimeName.c_str());
                 record.material = runtimeMaterial.IsValid() ? runtimeMaterial : sharedFallbackMaterial;
                 if (!record.material.IsValid())
-                    engine::Debug::LogError("krom.h: kein Material für Node '%s' in '%s'",
+                    engine::Debug::LogError("nyx.h: kein Material für Node '%s' in '%s'",
                         record.name.c_str(), path);
             }
         }
@@ -316,7 +316,7 @@ LPENTITY CreateEntityFromAsset(const AssetContext& ctx, const char* path, const 
         engine::addons::prefab::InstantiatePrefab(*ctx.world, prefab, options);
     if (!instance.IsValid())
     {
-        engine::Debug::LogError("krom.h: Instantiierung fehlgeschlagen: '%s'", path);
+        engine::Debug::LogError("nyx.h: Instantiierung fehlgeschlagen: '%s'", path);
         return NULL_LPENTITY;
     }
     for (const LPENTITY instantiatedEntity : instance.entities)
@@ -333,14 +333,14 @@ bool PrintAssetTree(engine::assets::AssetPipeline* assetPipeline, const char* pa
 {
     if (!assetPipeline || !path || path[0] == '\0')
     {
-        engine::Debug::LogError("krom.h: PrintAssetTree requires Graphics3D/Graphics and a valid path");
+        engine::Debug::LogError("nyx.h: PrintAssetTree requires Graphics3D/Graphics and a valid path");
         return false;
     }
 
     const engine::assets::ImportedAssetBundle bundle = assetPipeline->ImportBundle(path);
     if (!bundle.Ok())
     {
-        engine::Debug::LogError("krom.h: PrintAssetTree import failed for '%s': %s",
+        engine::Debug::LogError("nyx.h: PrintAssetTree import failed for '%s': %s",
             path, bundle.error.c_str());
         return false;
     }
@@ -450,7 +450,7 @@ LPMESH LoadMesh(engine::assets::AssetPipeline* assetPipeline,
     const engine::assets::MeshAsset* asset = mesh.IsValid() ? assetRegistry.meshes.Get(mesh) : nullptr;
     if (!asset || asset->state != engine::assets::AssetState::Loaded)
     {
-        engine::Debug::LogError("krom.h: %s: mesh '%s' could not be loaded", caller, path);
+        engine::Debug::LogError("nyx.h: %s: mesh '%s' could not be loaded", caller, path);
         return NULL_MESH;
     }
     return mesh;
@@ -485,14 +485,14 @@ LPMATERIAL LoadMaterial(engine::assets::AssetPipeline* assetPipeline,
         material.IsValid() ? assetRegistry.materials.Get(material) : nullptr;
     if (!asset || asset->state != engine::assets::AssetState::Loaded)
     {
-        engine::Debug::LogError("krom.h: %s: material '%s' could not be loaded", caller, path);
+        engine::Debug::LogError("nyx.h: %s: material '%s' could not be loaded", caller, path);
         return NULL_MATERIAL;
     }
     return material;
 }
 
 // =============================================================================
-// Materials made through krom.h
+// Materials made through nyx.h
 // =============================================================================
 
 LPMATERIAL CreateTextureMaterial(const AssetContext& ctx,
@@ -508,7 +508,7 @@ LPMATERIAL CreateTextureMaterial(const AssetContext& ctx,
     if (materialModel != MaterialModel::Lit)
     {
         engine::Debug::LogWarning(
-            "krom.h: CreateTextureMaterial currently supports Lit for EntityTexture; use .mat/PBR workflow for advanced materials");
+            "nyx.h: CreateTextureMaterial currently supports Lit for EntityTexture; use .mat/PBR workflow for advanced materials");
     }
 
     return internal::BuildCodeMaterial(ctx.materials, albedoTexturePath, baseColorFactor, roughness, metallic);
@@ -524,7 +524,7 @@ LPMATERIAL CreateTextureMaterial(const AssetContext& ctx,
     const auto it = ctx.materials.texturePaths.find(texture.value);
     if (it == ctx.materials.texturePaths.end())
     {
-        engine::Debug::LogError("krom.h: texture handle has no known path; load it through Krom::LoadTexture/LoadTexture first");
+        engine::Debug::LogError("nyx.h: texture handle has no known path; load it through Nyx::LoadTexture/LoadTexture first");
         return NULL_MATERIAL;
     }
     return CreateTextureMaterial(ctx, it->second.c_str(), materialModel, baseColorFactor, roughness, metallic);
@@ -592,7 +592,7 @@ bool SetTexture(const AssetContext& ctx, LPENTITY entity, const char* albedoText
     if (!albedoTexturePath || albedoTexturePath[0] == '\0')
         return false;
 
-    const LPMATERIAL material = Krom::CreateTextureMaterial(albedoTexturePath, materialModel);
+    const LPMATERIAL material = Nyx::CreateTextureMaterial(albedoTexturePath, materialModel);
     if (!material.IsValid())
         return false;
 
@@ -601,7 +601,7 @@ bool SetTexture(const AssetContext& ctx, LPENTITY entity, const char* albedoText
 
 bool SetTexture(const AssetContext& ctx, LPENTITY entity, LPTEXTURE texture, int materialModel, bool recursive)
 {
-    const LPMATERIAL material = Krom::CreateTextureMaterial(texture, materialModel);
+    const LPMATERIAL material = Nyx::CreateTextureMaterial(texture, materialModel);
     if (!material.IsValid())
         return false;
 
@@ -716,4 +716,4 @@ LPENTITY CreateMesh(const AssetContext& ctx, const char* name)
     return entity;
 }
 
-} // namespace Krom::internal
+} // namespace Nyx::internal

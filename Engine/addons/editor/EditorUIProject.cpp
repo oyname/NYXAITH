@@ -1978,7 +1978,7 @@ static void DrawProjectRuntimeSettings(EditorFrameContext& ctx)
 }
 
 // Project-wide render options (ProjectSettings::rendering). They take effect
-// with "Apply"; scripts and krom.h can change them at runtime.
+// with "Apply"; scripts and nyx.h can change them at runtime.
 static void DrawProjectRenderSettings(EditorFrameContext& ctx)
 {
     ProjectRenderSettings& rendering = ctx.projectSettings.rendering;

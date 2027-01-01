@@ -1,4 +1,4 @@
-# engine_gameplay: gemeinsame Spielschleife fuer Runtime (krom.h) und Play im Editor.
+# engine_gameplay: gemeinsame Spielschleife fuer Runtime (nyx.h) und Play im Editor.
 add_library(engine_gameplay STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/GameSimulation.cpp
 )

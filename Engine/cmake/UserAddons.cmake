@@ -140,7 +140,11 @@ function(krom_attach_extensions target)
             endforeach()
         endforeach()
         string(SUBSTRING "${fingerprint}" 0 16 variant)
-        set_target_properties(${target} PROPERTIES OUTPUT_NAME "${target}_${variant}")
+        get_target_property(_program ${target} OUTPUT_NAME)
+        if(NOT _program)
+            set(_program "${target}")
+        endif()
+        set_target_properties(${target} PROPERTIES OUTPUT_NAME "${_program}_${variant}")
     endif()
     # Generating one profile must not redirect the launchers for other
     # backends to missing files. Publish a path only after linking its target.

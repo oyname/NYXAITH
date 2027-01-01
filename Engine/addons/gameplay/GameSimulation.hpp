@@ -3,7 +3,7 @@
 // KROM Engine - addons/gameplay/GameSimulation.hpp
 // Gemeinsame Spielschleife ohne Fenster und Rendering: Spielzeit, Scripts,
 // Events, Trigger, Physik (feste Schritte), Audio und Partikel. Die Runtime
-// (krom.h) und Play im Editor benutzen dieselbe Instanz-Logik, damit sich ein
+// (nyx.h) und Play im Editor benutzen dieselbe Instanz-Logik, damit sich ein
 // Spiel im Editor wie im Export verhaelt.
 //
 // Frame order (single source of truth: RunFrame):
@@ -19,7 +19,7 @@
 //   steps.beforeTransforms    caller hook (local bounds, editor sync)
 //   TransformSystem, BoundsSystem
 //   UpdateLate(world, ...)    audio and particles at the current pose
-// Runtime (krom.h) and editor play both call RunFrame, so the order cannot drift.
+// Runtime (nyx.h) and editor play both call RunFrame, so the order cannot drift.
 // =============================================================================
 #include "addons/gameplay/MaterialParameterInstances.hpp"
 #include "addons/particles/ParticleSystem.hpp"
@@ -142,7 +142,7 @@ public:
     [[nodiscard]] addons::ui::UiSystem& Ui() noexcept { return m_ui; }
     [[nodiscard]] addons::ui::UiMenuControl& Menu() noexcept { return m_menu; }
     [[nodiscard]] float DeltaSeconds() const noexcept { return m_deltaSeconds; }
-    // The physics of the game for hosts (Krom:: 2D wrapper), started on first use;
+    // The physics of the game for hosts (Nyx:: 2D wrapper), started on first use;
     // null in builds without physics.
     [[nodiscard]] script::IPhysicsService* PhysicsService();
 

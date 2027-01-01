@@ -1,5 +1,5 @@
 #pragma once
-#include "krom.h"
+#include "nyx.h"
 #include "KromRenderSettings.hpp"
 #include "KromRuntimeMaterials.hpp"
 
@@ -26,13 +26,13 @@
 #include <unordered_set>
 #include <vector>
 
-// Scene management of the krom.h wrapper (LoadScene, LoadSceneAdditive,
+// Scene management of the nyx.h wrapper (LoadScene, LoadSceneAdditive,
 // LoadSceneAsync, UnloadScene, SetPersistent, ...): the .kscene parser, putting
 // a parsed scene into the world (entities, asset bindings, environment) and the
 // lifetime of scenes and persistent entities.
 // The module owns SceneManagerState; everything shared with the rest of the
 // wrapper comes in per call as SceneContext.
-namespace Krom::internal {
+namespace Nyx::internal {
 
 // =============================================================================
 // Scene-Datenstrukturen
@@ -135,17 +135,17 @@ void ForgetDestroyedEntities(SceneManagerState& manager, const engine::ecs::Worl
 void ClearScenes(SceneManagerState& manager);
 
 // Diagnostics of the wrapper State for wrapper-internal tests (defined in
-// KromWrapper.cpp); not part of krom.h. Unknown scene: 0.
+// KromWrapper.cpp); not part of nyx.h. Unknown scene: 0.
 [[nodiscard]] size_t GetWrapperSceneRootCount(LPSCENE scene);
 [[nodiscard]] size_t GetWrapperPersistentEntityCount();
 
-// --- krom.h functions --------------------------------------------------------
+// --- nyx.h functions --------------------------------------------------------
 
 // The wrapper checks EnsureInitialized() and path before calling these.
 [[nodiscard]] LPSCENE LoadScene(const SceneContext& ctx, const char* path);
 [[nodiscard]] LPSCENE LoadSceneAdditive(const SceneContext& ctx, const char* path);
 [[nodiscard]] LPSCENE LoadSceneAsync(const SceneContext& ctx, const char* path);
-// Project scene order, 1-based; call Krom::LoadScene / Krom::LoadSceneAdditive with the path.
+// Project scene order, 1-based; call Nyx::LoadScene / Nyx::LoadSceneAdditive with the path.
 [[nodiscard]] LPSCENE LoadScene(const SceneManagerState& manager, int sceneIndex);
 [[nodiscard]] LPSCENE LoadSceneAdditive(const SceneManagerState& manager, int sceneIndex);
 [[nodiscard]] int GetSceneCount(const SceneManagerState& manager);
@@ -158,4 +158,4 @@ void SetPersistent(SceneManagerState& manager, LPENTITY entity);
 void SetScenePersistent(const SceneContext& ctx, LPSCENE scene);
 [[nodiscard]] LPENTITY FindEntityInScene(const SceneContext& ctx, LPSCENE scene, const char* name);
 
-} // namespace Krom::internal
+} // namespace Nyx::internal
