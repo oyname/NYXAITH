@@ -98,34 +98,60 @@ void KromShadowTentAxis(uint quality, uint k, float s, out float weight, out flo
     }
 }
 
-float SampleShadowTent(float2 atlasUv, float depth, float2 dDepth_dUV, float baseBias, float4 atlasRect, uint quality)
+// Call it with a literal quality: the loops unroll and the weights of the taps become
+// constants. As loops over a quality known only at run time they cost more than the
+// texture reads. Works in shadow map texels (1 unit = 1 texel).
+float KromShadowTentTaps(float2 atlasUv, float depth, float2 dDepth_dUV, float baseBias, float4 atlasRect, uint quality)
 {
     const float texel = max(shadowTexelSize, 1e-8f);
-    const float2 texelPos = atlasUv / texel;                 // 1 unit = 1 texel
+    const float2 texelPos = atlasUv / texel;
     const float2 baseTexel = floor(texelPos + 0.5f);
     const float2 st = texelPos + 0.5f - baseTexel;
-    const float2 baseUv = (baseTexel - 0.5f) * texel;
-    const uint taps = min(quality, 3u) + 1u;
+    // Every tap stays in the tile of its view, as in CompareShadowManualBilinear.
+    const float2 tileMin = atlasRect.xy / texel + 0.5f;
+    const float2 tileMax = (atlasRect.xy + atlasRect.zw) / texel - 0.5f;
+    const float2 depthPerTexel = dDepth_dUV * texel;
+    const float receiverDepth = depth - baseBias;
 
     float visibility = 0.0f;
-    [loop]
-    for (uint y = 0u; y < taps; ++y)
+    [unroll]
+    for (uint y = 0u; y <= quality; ++y)
     {
         float wy;
         float oy;
         KromShadowTentAxis(quality, y, st.y, wy, oy);
-        [loop]
-        for (uint x = 0u; x < taps; ++x)
+        [unroll]
+        for (uint x = 0u; x <= quality; ++x)
         {
             float wx;
             float ox;
             KromShadowTentAxis(quality, x, st.x, wx, ox);
-            const float2 tapUv = baseUv + float2(ox, oy) * texel;
-            const float depthRef = depth + KromShadowPlaneTerm(dDepth_dUV, tapUv - atlasUv, shadowTexelSize) - baseBias;
-            visibility += wx * wy * CompareShadowManualBilinear(tapUv, depthRef, atlasRect);
+            const float2 tap = baseTexel - 0.5f + float2(ox, oy);
+            // KromShadowPlaneTerm in texels.
+            const float2 offset = tap - texelPos;
+            const float limit = gKromShadowPlaneLimit * max(length(offset), 1.0f);
+            const float depthRef = receiverDepth + clamp(dot(depthPerTexel, offset), -limit, limit);
+            // Bilinear 2x2 compare with one read. Gather returns the texels as
+            // x = (0, 1), y = (1, 1), z = (1, 0), w = (0, 0).
+            const float2 p = clamp(tap, tileMin, tileMax) - 0.5f;
+            const float2 corner = floor(p);
+            const float2 f = p - corner;
+            const float4 lit = step(depthRef, shadowMap.GatherRed(sPoint, (corner + 1.0f) * texel));
+            visibility += wx * wy * lerp(lerp(lit.w, lit.z, f.x), lerp(lit.x, lit.y, f.x), f.y);
         }
     }
     return visibility;
+}
+
+float SampleShadowTent(float2 atlasUv, float depth, float2 dDepth_dUV, float baseBias, float4 atlasRect, uint quality)
+{
+    [branch]
+    if (quality == 2u)
+        return KromShadowTentTaps(atlasUv, depth, dDepth_dUV, baseBias, atlasRect, 2u);
+    [branch]
+    if (quality <= 1u)
+        return KromShadowTentTaps(atlasUv, depth, dDepth_dUV, baseBias, atlasRect, 1u);
+    return KromShadowTentTaps(atlasUv, depth, dDepth_dUV, baseBias, atlasRect, 3u);
 }
 
 // Debug view DBG_VIEW_SHADOW_CASCADE: tints the first directional shadow by its
