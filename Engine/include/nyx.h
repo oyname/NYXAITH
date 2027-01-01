@@ -716,6 +716,3 @@ inline bool AddScript(LPENTITY entity, const char* className)
 }
 
 } // namespace Nyx
-
-// Earlier public name of the same API. Existing code keeps compiling.
-namespace Krom = Nyx;

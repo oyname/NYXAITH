@@ -318,7 +318,7 @@ def pack(source, out, kind, sdk):
                 continue
             if kind == "editor" and rel.parts[0] == "Examples":
                 continue
-            if (kind == "sdk" and re.fullmatch(r"(krom|nyxaith)_editor_(dx11|dx12|vulkan)\.exe", p.name)):
+            if (kind == "sdk" and re.fullmatch(r"nyxaith_editor_(dx11|dx12|vulkan)\.exe", p.name)):
                 continue
             check_package_file(p, rel)
             files.append((p, rel))

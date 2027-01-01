@@ -36,7 +36,7 @@ The icons, gizmo models and default sky of the editor are in `Engine/editor/`.
 
 ## Use the engine from C++
 
-The wrapper in [`nyx.h`](Engine/include/nyx.h) opens the window, creates the scene and runs the main loop. Code written for the older `krom.h` and `Krom::` still compiles. `KROM` remains the internal name of the engine.
+The wrapper in [`nyx.h`](Engine/include/nyx.h) opens the window, creates the scene and runs the main loop. `KROM` remains the internal name of the engine.
 
 ```cpp
 #include "nyx.h"
