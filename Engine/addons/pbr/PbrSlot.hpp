@@ -12,7 +12,8 @@ namespace engine::renderer::pbr {
 // or a texture source (with channel selection, scale and bias).
 //
 // channel = -1 is the sentinel for "constant mode" in the KROM_CHANNEL_MAP
-// shader path — the scalar factor is used directly without sampling.
+// shader path — the scalar factor is used directly without sampling (occlusion:
+// there is none, its factor is the strength of a texture).
 // ---------------------------------------------------------------------------
 struct PbrSlotValue
 {

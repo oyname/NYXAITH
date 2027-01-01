@@ -109,6 +109,7 @@ public:
 
     // ── Occlusion ─────────────────────────────────────────────────────────────
 
+    // strength: 0 = no occlusion, 1 = the texture's, linear in between.
     PbrInstanceBuilder& Occlusion(TextureHandle tex,
                                   MaterialChannel channel = MaterialChannel::R,
                                   float strength = 1.f,
@@ -118,6 +119,7 @@ public:
         return *this;
     }
 
+    // Strength only: has no effect until there is an occlusion texture.
     PbrInstanceBuilder& Occlusion(float value) noexcept
     {
         m_slots["occlusion"] = PbrSlotValue::FromConstant(value);

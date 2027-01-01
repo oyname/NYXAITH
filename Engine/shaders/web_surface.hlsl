@@ -105,7 +105,7 @@ Surface main(Varying i) {
         mapN=normalize(a*dot(a,b)/a.z-b);
     }
     float2 rm = orm.Sample(linearRepeat,uv).gb*params.xy;
-    float occlusion = saturate(lerp(1,ao.Sample(linearRepeat,uv).r,options.x));
+    float occlusion = lerp(1,ao.Sample(linearRepeat,uv).r,saturate(options.x));
     float3 light = emission.rgb*emissive.Sample(linearRepeat,uv).rgb;
     float3 geomN = normalize(i.n);
     float3 n = geomN;

@@ -613,8 +613,11 @@ float4 KROM_PBR_ENTRY(PSInput IN, uint kromPrimitiveId : SV_PrimitiveID) : SV_Ta
     metallic  = saturate(ormSample.b * metallicFactor);
 #elif defined(KROM_CHANNEL_MAP)
     float4 maskSample = orm.Sample(sLinear, ormUV);
-    ao        = (occlusionChannel >= 0) ? saturate(SampleChannel(maskSample, occlusionChannel) * occlusionStrength + occlusionBias)
-                                        : saturate(occlusionStrength);
+    // occlusionStrength fades from no occlusion (0) to the texture's (1), as with KROM_ORM_MAP.
+    // Without an occlusion channel there is nothing to fade to, whatever the strength.
+    ao        = (occlusionChannel >= 0) ? lerp(1.0f, saturate(SampleChannel(maskSample, occlusionChannel) + occlusionBias),
+                                               saturate(occlusionStrength))
+                                        : 1.0f;
     roughness = (roughnessChannel >= 0) ? saturate(SampleChannel(maskSample, roughnessChannel) * roughnessFactor + roughnessBias)
                                         : saturate(roughnessFactor);
     metallic  = (metallicChannel  >= 0) ? saturate(SampleChannel(maskSample, metallicChannel)  * metallicFactor  + metallicBias)

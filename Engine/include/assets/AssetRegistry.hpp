@@ -383,7 +383,7 @@ struct MaterialAsset : AssetBase
         const float strength = graph.ResolveValue(graph.normalStrength, normalScale, 4.f);
         return normalMapOpenGL ? -strength : strength;
     }
-    [[nodiscard]] float PbrOcclusion() const { return graph.ResolveValue(graph.occlusion, occlusionStrength, 4.f); }
+    [[nodiscard]] float PbrOcclusion() const { return graph.ResolveValue(graph.occlusion, occlusionStrength, 1.f); }
     [[nodiscard]] float PbrEmissiveStrength() const { return graph.ResolveValue(graph.emissiveStrength, emissiveStrength, kHardScalarMaximum); }
 
     [[nodiscard]] const std::string& PbrNormalPath() const { return graph.ResolveTexture(graph.normal, normalTexture.path); }
