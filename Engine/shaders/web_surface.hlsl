@@ -33,6 +33,7 @@ struct Varying {
 #ifndef SHADOW
     float3 n : TEXCOORD1;
     float4 t : TEXCOORD2;
+    float3 world : TEXCOORD4;
 #endif
 };
 #ifdef VERTEX
@@ -43,6 +44,7 @@ Varying main(Vertex v, uint instance: SV_InstanceID) {
     o.p = mul(lightVP[min(instance,3u)],world);
 #else
     o.p = mul(vp,world);
+    o.world = world.xyz;
     o.n = mul(v.n,(float3x3)inverseModel);
     o.t = float4(mul((float3x3)model,v.t.xyz), v.t.w*options.z);
 #endif
@@ -85,6 +87,23 @@ float3 decodeMap(float2 encoded) {
 float3 scaleMap(float3 n,float strength) {
     return normalize(float3(n.xy*float2(abs(strength),strength),max(n.z,1e-5)));
 }
+// Tangent frame of the sampled UVs (as in SampleNormal of pbr_lit.ps.hlsl): the box
+// projection does not follow the tangents of the mesh.
+void uvFrame(float3 world,float2 uv,float3 n,out float3 t,out float3 b) {
+    float3 dp1=ddx(world), dp2=ddy(world);
+    float2 duv1=ddx(uv), duv2=ddy(uv);
+    float3 dp2perp=cross(dp2,n), dp1perp=cross(n,dp1);
+    float facing=dot(cross(dp1,dp2),n)<0 ? -1 : 1;
+    float3 rawT=(dp2perp*duv1.x+dp1perp*duv2.x)*facing;
+    float3 rawB=(dp2perp*duv1.y+dp1perp*duv2.y)*facing;
+    float scale=max(dot(dp1,dp1),dot(dp2,dp2))*max(dot(duv1,duv1),dot(duv2,duv2));
+    t=b=0;
+    if(scale>0 && dot(rawT,rawT)>scale*1e-6) {
+        t=normalize(rawT);
+        b=cross(n,t);
+        if(dot(b,rawB)<0) b=-b;
+    }
+}
 struct Surface {
     float4 albedo : SV_Target0;
     float4 normal : SV_Target1;
@@ -110,14 +129,19 @@ Surface main(Varying i) {
     float3 geomN = normalize(i.n);
     float3 n = geomN;
     float3 t = i.t.xyz - dot(i.t.xyz,n)*n;
-    if (dot(t,t)>1e-8 && abs(emission.a)>0) {
+    float3 b = 0;
+    if (options.w>0) uvFrame(i.world,normalBlend.z>1 ? projected : normalCoords,n,t,b);
+    else if (dot(t,t)>1e-8) {
         t = normalize(t);
+        b = cross(n,t)*i.t.w;
+    }
+    if (dot(t,t)>1e-8 && abs(emission.a)>0) {
         if(normalBlend.z>0) mapN=scaleMap(mapN,emission.a);
         else {
             mapN.xy *= float2(abs(emission.a),emission.a);
             mapN.z=sqrt(saturate(1-dot(mapN.xy,mapN.xy)));
         }
-        n = normalize(t*mapN.x + cross(n,t)*i.t.w*mapN.y + n*mapN.z);
+        n = normalize(t*mapN.x + b*mapN.y + n*mapN.z);
     }
     // Match ApplySpecularAARelief without blurring the silhouette of smooth meshes.
     float3 relief=n-geomN;

@@ -1104,7 +1104,9 @@ struct Quality final : QualityPipeline, Bindings
                             m && m->alphaMode == assets::MaterialAlphaMode::Mask ? m->alphaCutoff : -1.f};
                 o.emission = m ? Vec4{m->emissiveFactor*m->PbrEmissiveStrength(),
                                       m->normalTexture.path.empty() ? 0 : m->PbrNormalStrength()} : Vec4{};
-                o.uv = m ? Vec4{m->uvScale.x,m->uvScale.y,m->uvOffset.x,m->uvOffset.y} : Vec4{1,1,0,0};
+                // The box projection replaces the mesh UVs with their scale and offset (as on desktop).
+                o.uv = m && m->BoxProjectionTileSize()<=0 ?
+                    Vec4{m->uvScale.x,m->uvScale.y,m->uvOffset.x,m->uvOffset.y} : Vec4{1,1,0,0};
                 auto x = o.model.TransformDirection({1,0,0});
                 auto y = o.model.TransformDirection({0,1,0});
                 auto z = o.model.TransformDirection({0,0,1});

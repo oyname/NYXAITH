@@ -60,10 +60,8 @@ MaterialParam MakeSamplerParam(const char* name, uint32_t samplerIdx)
 
 LitMaterial::LitMaterial(MaterialSystem& materials, MaterialHandle handle) noexcept
     : m_materials(&materials),
-      m_handle(handle),
-      m_instance(materials.GetInstance(handle))
+      m_handle(handle)
 {
-    CacheSlots();
 }
 
 LitShaderAssetSet LitMaterial::DefaultShaderAssetSet() noexcept
@@ -156,7 +154,12 @@ LitMaterial LitMaterial::Create(MaterialSystem& materials, const LitMaterialCrea
 
 bool LitMaterial::IsValid() const noexcept
 {
-    return m_materials != nullptr && m_instance != nullptr && m_handle.IsValid();
+    return Instance() != nullptr;
+}
+
+MaterialInstance* LitMaterial::Instance() const noexcept
+{
+    return m_materials ? m_materials->GetInstance(m_handle) : nullptr;
 }
 
 bool LitMaterial::SetBaseColorFactor(const math::Vec4& value) noexcept
@@ -203,48 +206,40 @@ bool LitMaterial::SetAlphaCutoff(float value) noexcept
 
 bool LitMaterial::SetAlbedo(TextureHandle texture) noexcept
 {
-    return SetTextureAtSlot(m_albedoSlot, "albedo", texture);
+    return SetTexture("albedo", texture);
 }
 
 bool LitMaterial::SetNormal(TextureHandle texture) noexcept
 {
-    return SetTextureAtSlot(m_normalSlot, "normalMap", texture);
+    return SetTexture("normalMap", texture);
 }
 
 bool LitMaterial::SetEmissive(TextureHandle texture) noexcept
 {
-    return SetTextureAtSlot(m_emissiveSlot, "emissive", texture);
+    return SetTexture("emissive", texture);
 }
 
 MaterialInstance& LitMaterial::Raw()
 {
-    if (!m_instance)
-        throw std::runtime_error("LitMaterial::Raw called on invalid material");
-    return *m_instance;
+    if (MaterialInstance* instance = Instance())
+        return *instance;
+    throw std::runtime_error("LitMaterial::Raw called on invalid material");
 }
 
 const MaterialInstance& LitMaterial::Raw() const
 {
-    if (!m_instance)
-        throw std::runtime_error("LitMaterial::Raw called on invalid material");
-    return *m_instance;
+    if (MaterialInstance* instance = Instance())
+        return *instance;
+    throw std::runtime_error("LitMaterial::Raw called on invalid material");
 }
 
-bool LitMaterial::SetTextureAtSlot(int32_t slotIndex, const char* slotName,
-                                    TextureHandle texture) noexcept
+bool LitMaterial::SetTexture(const char* name, TextureHandle texture) noexcept
 {
-    if (!IsValid() || slotIndex < 0)
+    if (!IsValid())
         return false;
-    m_materials->SetTexture(m_handle, slotName, texture);
-    (void)m_instance->parameters.SetTexture(static_cast<uint32_t>(slotIndex), texture);
+    // The parameter block follows with the next GetCBData, at the layout index of the name.
+    m_materials->SetTexture(m_handle, name, texture);
     return true;
-}
-
-void LitMaterial::CacheSlots() noexcept
-{
-    m_albedoSlot   = static_cast<int32_t>(TexSlots::Albedo);
-    m_normalSlot   = static_cast<int32_t>(TexSlots::Normal);
-    m_emissiveSlot = static_cast<int32_t>(TexSlots::Emissive);
 }
 
 } // namespace engine::renderer::lit

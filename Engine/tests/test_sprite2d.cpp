@@ -477,6 +477,25 @@ void TestAnimator(test::TestContext& ctx)
     CHECK(ctx, IsSpriteClipPlaying(world, hero));
     CHECK(ctx, events.size() <= 2u);
 
+    // The step length does not change where a loop stands (1, 3, 5 at 10 fps).
+    for (const auto& [count, dt] : {std::pair{1, 0.525f}, {5, 0.105f}, {21, 0.025f}})
+    {
+        CHECK(ctx, PlaySpriteClip(world, hero, "walk"));
+        size_t steps = 0u;
+        for (int i = 0; i < count; ++i)
+        {
+            UpdateSpriteAnimators(world, dt, lookup, &events);
+            steps += events.size();
+        }
+        CHECK_EQ(ctx, FrameOf(world, hero), 5u);
+        CHECK_EQ(ctx, steps, size_t{2});
+    }
+    // Far more than one round: 10 rounds and one step.
+    CHECK(ctx, PlaySpriteClip(world, hero, "walk"));
+    UpdateSpriteAnimators(world, 3.15f, lookup, &events);
+    CHECK_EQ(ctx, FrameOf(world, hero), 3u);
+    CHECK(ctx, !events.empty() && events.size() <= 2u);
+
     // A clip without frames plays every frame of the sheet.
     CHECK(ctx, PlaySpriteClip(world, hero, "all"));
     UpdateSpriteAnimators(world, 0.f, lookup, &events);

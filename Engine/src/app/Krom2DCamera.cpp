@@ -31,11 +31,7 @@ LPENTITY Create2DCamera(int virtualWidth, int virtualHeight, int stretch, float 
     engine::ecs::World* world = internal::Get2DContext().world;
     if (!world)
         return NULL_LPENTITY;
-    // The new camera is the main camera: the others stop being it.
-    world->View<engine::CameraComponent>([](engine::EntityID, engine::CameraComponent& camera) {
-        camera.isMainCamera = false;
-    });
-    const LPENTITY camera = internal::CreateCamera(world, name, {0.f, 0.f, 10.f}, 60.0f, true);
+    const LPENTITY camera = internal::CreateCamera(world, name, {0.f, 0.f, 10.f}, 60.0f, false);
     if (!camera.IsValid())
         return NULL_LPENTITY;
     if (!Set2DMode(camera, virtualWidth, virtualHeight, stretch, pixelsPerUnit))
@@ -43,6 +39,10 @@ LPENTITY Create2DCamera(int virtualWidth, int virtualHeight, int stretch, float 
         internal::DestroyEntityRecursive(*world, camera);
         return NULL_LPENTITY;
     }
+    // Only now, set up in full, it takes over as the one main camera.
+    world->View<engine::CameraComponent>([camera](engine::EntityID id, engine::CameraComponent& component) {
+        component.isMainCamera = id == camera;
+    });
     return camera;
 }
 

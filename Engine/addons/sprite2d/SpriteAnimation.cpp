@@ -167,19 +167,24 @@ void UpdateSpriteAnimators(ecs::World& world, float dt, const SpritePictureLooku
                             }
                             if (a.speed > 0.f && clip->fps > 0.f)
                             {
-                                const float duration = 1.f / clip->fps;
-                                a.time += dt * a.speed;
-                                // A long frame (loading) skips at most one round of the clip.
-                                for (uint32_t guard = 0u; a.time >= duration && guard <= length; ++guard)
+                                const double duration = 1.f / clip->fps;
+                                double time = double(a.time) + double(dt) * double(a.speed);
+                                // A long frame (loading) leaves out whole rounds of a loop, their
+                                // events included: every step is still entered once or twice, and
+                                // the clip stands where many short frames would have put it.
+                                const double round = duration * length;
+                                if (clip->loop && time >= 2.0 * round)
+                                    time = std::fmod(time, round) + round;
+                                while (time >= duration)
                                 {
-                                    a.time -= duration;
+                                    time -= duration;
                                     if (a.step + 1u < length)
                                         ++a.step;
                                     else if (clip->loop)
                                         a.step = 0u;
                                     else
                                     {
-                                        a.time = 0.f;
+                                        time = 0.0;
                                         a.finished = true;
                                         if (events)
                                             events->push_back({id, clip->name, kSpriteClipEndEvent});
@@ -188,8 +193,7 @@ void UpdateSpriteAnimators(ecs::World& world, float dt, const SpritePictureLooku
                                     }
                                     SendStepEvents(*clip, a.step, id, events);
                                 }
-                                if (a.time >= duration)
-                                    a.time = std::fmod(a.time, duration);
+                                a.time = static_cast<float>(time);
                             }
                             frame = SpriteClipFrame(*clip, a.step, sheetFrames);
                         }

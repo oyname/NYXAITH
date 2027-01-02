@@ -82,16 +82,12 @@ public:
     [[nodiscard]] const MaterialInstance& Raw() const;
 
 private:
-    [[nodiscard]] bool SetTextureAtSlot(int32_t slotIndex, const char* slotName,
-                                        TextureHandle texture) noexcept;
-    void CacheSlots() noexcept;
+    // Resolved on every use: m_instances moves when it grows, and a slot is reused.
+    [[nodiscard]] MaterialInstance* Instance() const noexcept;
+    [[nodiscard]] bool SetTexture(const char* name, TextureHandle texture) noexcept;
 
-    MaterialSystem*   m_materials = nullptr;
-    MaterialHandle    m_handle    = MaterialHandle::Invalid();
-    MaterialInstance* m_instance  = nullptr;
-    int32_t           m_albedoSlot   = -1;
-    int32_t           m_normalSlot   = -1;
-    int32_t           m_emissiveSlot = -1;
+    MaterialSystem* m_materials = nullptr;
+    MaterialHandle  m_handle    = MaterialHandle::Invalid();
 };
 
 } // namespace engine::renderer::lit

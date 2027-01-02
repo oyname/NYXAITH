@@ -545,6 +545,9 @@ float4 main(PSInput IN) : SV_Target
             firstNoL = NoL;
             firstShadowVisibility = shadowVisibility;
         }
+        // No highlight on the side facing away from the light (as in the PBR shaders).
+        if (NoL <= 0.0f)
+            continue;
         float3 H = SafeNormalize(V + L);
         float spec = pow(max(dot(N, H), 0.0f), shininess) * specularStrength;
         float3 lightColor = lights[i].colorIntensity.rgb * lights[i].colorIntensity.w * attenuation;

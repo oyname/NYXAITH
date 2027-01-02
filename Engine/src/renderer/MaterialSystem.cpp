@@ -934,7 +934,7 @@ MaterialHandle MaterialSystem::RegisterMaterialDefinition(MaterialDefinition def
     m_descs[index].compiled = compiled;
     m_descs[index].isInstance = false;
     m_descs[index].baseHandle = MaterialHandle::Invalid();
-    m_nameLookup[name] = handle;
+    m_nameLookup[name].push_back(handle);
 
     MaterialInstance& inst = m_instances[index];
     inst.materialDefinition = handle;
@@ -972,7 +972,7 @@ MaterialHandle MaterialSystem::CreateInstance(MaterialHandle base, std::string i
     m_descs[index].compiled = MaterialFeatureEval::BuildCompiledDesc(definition);
     m_descs[index].isInstance = true;
     m_descs[index].baseHandle = base;
-    m_nameLookup[desc.name] = handle;
+    m_nameLookup[desc.name].push_back(handle);
 
     MaterialInstance& inst = m_instances[index];
     inst.materialDefinition = base;
@@ -1023,7 +1023,7 @@ const MaterialParameterLayout* MaterialSystem::GetParameterLayout(MaterialHandle
 MaterialHandle MaterialSystem::FindMaterial(const std::string& name) const noexcept
 {
     auto it = m_nameLookup.find(name);
-    return it != m_nameLookup.end() ? it->second : MaterialHandle::Invalid();
+    return it != m_nameLookup.end() ? it->second.back() : MaterialHandle::Invalid();
 }
 
 MaterialInstance* MaterialSystem::GetInstance(MaterialHandle h) noexcept
@@ -1147,7 +1147,13 @@ void MaterialSystem::DestroyMaterial(MaterialHandle h)
     m_parameterAliases.erase(h.value);
     const uint32_t index = h.Index();
     const std::string name = m_descs[index].definition.desc.name;
-    m_nameLookup.erase(name);
+    if (const auto it = m_nameLookup.find(name); it != m_nameLookup.end())
+    {
+        std::erase(it->second, h);
+        if (it->second.empty())
+            m_nameLookup.erase(it);
+    }
+    m_runtimeDescs.erase(h);
 
     m_descs[index]          = DescSlot{};
     m_instances[index]      = MaterialInstance{};

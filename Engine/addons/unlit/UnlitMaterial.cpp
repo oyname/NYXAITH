@@ -61,10 +61,8 @@ MaterialParam MakeSamplerParam(const char* name, uint32_t samplerIdx)
 
 UnlitMaterial::UnlitMaterial(MaterialSystem& materials, MaterialHandle handle) noexcept
     : m_materials(&materials),
-      m_handle(handle),
-      m_instance(materials.GetInstance(handle))
+      m_handle(handle)
 {
-    CacheSlots();
 }
 
 UnlitShaderAssetSet UnlitMaterial::DefaultShaderAssetSet() noexcept
@@ -165,7 +163,12 @@ UnlitMaterial UnlitMaterial::Create(MaterialSystem& materials,
 
 bool UnlitMaterial::IsValid() const noexcept
 {
-    return m_materials != nullptr && m_instance != nullptr && m_handle.IsValid();
+    return Instance() != nullptr;
+}
+
+MaterialInstance* UnlitMaterial::Instance() const noexcept
+{
+    return m_materials ? m_materials->GetInstance(m_handle) : nullptr;
 }
 
 bool UnlitMaterial::SetBaseColorFactor(const math::Vec4& value) noexcept
@@ -198,42 +201,35 @@ bool UnlitMaterial::SetAlphaCutoff(float value) noexcept
 
 bool UnlitMaterial::SetAlbedo(TextureHandle texture) noexcept
 {
-    return SetTextureAtSlot(m_albedoSlot, "albedo", texture);
+    return SetTexture("albedo", texture);
 }
 
 bool UnlitMaterial::SetEmissive(TextureHandle texture) noexcept
 {
-    return SetTextureAtSlot(m_emissiveSlot, "emissive", texture);
+    return SetTexture("emissive", texture);
 }
 
 MaterialInstance& UnlitMaterial::Raw()
 {
-    if (!m_instance)
-        throw std::runtime_error("UnlitMaterial::Raw called on invalid material");
-    return *m_instance;
+    if (MaterialInstance* instance = Instance())
+        return *instance;
+    throw std::runtime_error("UnlitMaterial::Raw called on invalid material");
 }
 
 const MaterialInstance& UnlitMaterial::Raw() const
 {
-    if (!m_instance)
-        throw std::runtime_error("UnlitMaterial::Raw called on invalid material");
-    return *m_instance;
+    if (MaterialInstance* instance = Instance())
+        return *instance;
+    throw std::runtime_error("UnlitMaterial::Raw called on invalid material");
 }
 
-bool UnlitMaterial::SetTextureAtSlot(int32_t slotIndex, const char* slotName,
-                                      TextureHandle texture) noexcept
+bool UnlitMaterial::SetTexture(const char* name, TextureHandle texture) noexcept
 {
-    if (!IsValid() || slotIndex < 0)
+    if (!IsValid())
         return false;
-    m_materials->SetTexture(m_handle, slotName, texture);
-    (void)m_instance->parameters.SetTexture(static_cast<uint32_t>(slotIndex), texture);
+    // The parameter block follows with the next GetCBData, at the layout index of the name.
+    m_materials->SetTexture(m_handle, name, texture);
     return true;
-}
-
-void UnlitMaterial::CacheSlots() noexcept
-{
-    m_albedoSlot   = static_cast<int32_t>(TexSlots::Albedo);
-    m_emissiveSlot = static_cast<int32_t>(TexSlots::Emissive);
 }
 
 } // namespace engine::renderer::unlit

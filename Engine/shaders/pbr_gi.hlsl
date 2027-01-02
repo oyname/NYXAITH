@@ -6,7 +6,8 @@
 // texture (shaders/surface_cache_apply.hlsl) on TexSlots::GlobalIllumination:
 // rgb = indirect diffuse irradiance E, a = view depth and surface normal of
 // the texel (gi_texel.hlsl; negative where the far field filled in, 0 for the sky). KromSampleGI upsamples it at the
-// shaded pixel with bilinear weights times a depth weight.
+// shaded pixel with bilinear weights times a depth weight, from texels whose normal
+// fits the surface.
 //
 // The irradiance replaces the probe/IBL irradiance of the diffuse term; it is
 // never added to it (the cache already holds sky, probes and bounced light).
@@ -32,6 +33,10 @@ Texture2D giIrradianceTex : register(t21);
 #define giDepthTolerance (featureParams[8].w)
 
 static const uint GI_FLAG_ENABLED = 1u;
+
+// Half resolution, no texel fits in depth and normal: a normal that points elsewhere
+// counts like this many depth tolerances.
+static const float GI_HALF_NORMAL_MISFIT = 4.0f;
 
 // Far shadows of the sun (shaders/surface_cache_far_shadow.hlsl): beyond the
 // shadow distance of the cascades a ray through the scene BVH. Full resolution
@@ -182,14 +187,20 @@ bool KromSampleGI(float2 pixelPos, float3 positionWS, float3 normalWS, out float
         float texelDepth;
         float3 texelN;
         GiTexelDecode(t.a, texelDepth, texelN);
-        const float diff = abs(texelDepth - depth);
-        if (diff < bestDiff)
+        // Two surfaces that touch have the same depth along their edge; only the
+        // normal tells them apart.
+        const bool sameNormal = dot(texelN, surfaceN) >= 0.7f;
+        const float diff = abs(texelDepth - depth) / tolerance;
+        const float misfit = diff + (sameNormal ? 0.0f : GI_HALF_NORMAL_MISFIT);
+        if (misfit < bestDiff)
         {
-            bestDiff = diff;
+            bestDiff = misfit;
             best = t;
         }
+        if (!sameNormal)
+            continue;
         const float2 b = lerp(1.0f - f, f, float2(o));
-        const float d = saturate(1.0f - diff / tolerance);
+        const float d = saturate(1.0f - diff);
         const float wt = b.x * b.y * d * d;
         sum += t.rgb * wt;
         weight += wt;
@@ -202,7 +213,7 @@ bool KromSampleGI(float2 pixelPos, float3 positionWS, float3 normalWS, out float
         return true;
     }
     // Thin geometry or an edge between the bilinear taps: the closest sample in
-    // depth. Not the probe/IBL path: in an enclosed room that would outline
+    // depth and normal. Not the probe/IBL path: in an enclosed room that would outline
     // every silhouette with sky light. Only all-sky taps fall back.
     if (bestDiff < 1e30f)
     {

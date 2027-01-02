@@ -2,6 +2,7 @@
 
 #include "renderer/CompiledMaterialDesc.hpp"
 #include "renderer/MaterialInstance.hpp"
+#include "renderer/runtime/MaterialRuntimeDesc.hpp"
 #include <functional>
 #include <map>
 #include <string>
@@ -26,6 +27,7 @@ public:
     [[nodiscard]] const CompiledMaterialDesc* GetCompiledDesc(MaterialHandle h) const noexcept;
     [[nodiscard]] const MaterialDesc*     GetDesc(MaterialHandle h) const noexcept;
     [[nodiscard]] const MaterialParameterLayout* GetParameterLayout(MaterialHandle h) const noexcept;
+    // The living material registered last under this name.
     [[nodiscard]] MaterialHandle          FindMaterial(const std::string& name) const noexcept;
     [[nodiscard]] MaterialInstance*       GetInstance(MaterialHandle h) noexcept;
     [[nodiscard]] const MaterialInstance* GetInstance(MaterialHandle h) const noexcept;
@@ -56,6 +58,7 @@ public:
 
 private:
     friend struct PbrParameterCache;
+    friend struct MaterialRuntimeBridge;
     struct InstanceDerivedData
     {
         MaterialParameterLayout layout{};
@@ -88,7 +91,10 @@ private:
     std::vector<DescSlot> m_descs;
     std::vector<MaterialInstance> m_instances;
     std::vector<InstanceDerivedData> m_instanceDerived;
-    std::unordered_map<std::string, MaterialHandle> m_nameLookup;
+    // Living materials per name, in the order of their registration (names may repeat).
+    std::unordered_map<std::string, std::vector<MaterialHandle>> m_nameLookup;
+    // Set and read by MaterialRuntimeBridge; an entry lives as long as its material.
+    std::unordered_map<MaterialHandle, MaterialRuntimeDesc> m_runtimeDescs;
     std::unordered_map<uint32_t, std::map<std::string, std::string, std::less<>>> m_parameterAliases;
     std::vector<uint32_t> m_generations;
     std::vector<uint32_t> m_freeSlots;

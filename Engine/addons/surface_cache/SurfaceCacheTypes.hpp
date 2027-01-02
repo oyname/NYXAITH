@@ -74,8 +74,8 @@ struct SurfaceCacheSettings
     float    strength       = 1.0f;     // 0 = probe/IBL only, 1 = GI, > 1 exaggerates the difference
     float    depthTolerance = 0.1f;     // upsampling: relative view-depth difference still taken
     // The resolve for shading in half resolution: a quarter of its cost, but the
-    // upsampling assigns 2 x 2 pixel blocks to the wrong surface along edges
-    // (frayed silhouettes, steps in room corners).
+    // texture holds one surface per 2 x 2 pixels: where a pixel finds no texel of its
+    // own surface (thin geometry, silhouettes) it takes the closest one.
     bool     applyHalfResolution = false;
 
     // Final gather (package 5, shaders/surface_cache_gather.hlsl): the image

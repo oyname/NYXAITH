@@ -1087,9 +1087,11 @@ float4 KROM_PBR_ENTRY(PSInput IN, uint kromPrimitiveId : SV_PrimitiveID) : SV_Ta
         // does not reach the pixel (range/cone) or faces away from the shading normal
         // and, with clear coat, from the coat normal too (both lobes scale by their NoL).
         // Gradients are taken once before the loop, so the divergent branch is safe.
+        // The shadow debug views show the shadow even where the BRDF contributes zero.
         const float NoL_i = max(dot(N, L), 0.0f);
         const bool coatFacesLight = coatStrength > 0.0f && dot(coatN, L) > 0.0f;
-        if (type < 2.5f && (atten <= 0.0f || (NoL_i <= 0.0f && !coatFacesLight)))
+        if (type < 2.5f && (atten <= 0.0f || (NoL_i <= 0.0f && !coatFacesLight)) &&
+            !(debugFlags & (DBG_VIEW_SHADOW | DBG_VIEW_SHADOW_CASCADE)))
         {
             if (localLightIndex == 0u)
                 firstNoL = NoL_i;

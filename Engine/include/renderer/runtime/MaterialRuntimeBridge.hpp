@@ -5,19 +5,12 @@
 #include "renderer/MaterialSystem.hpp"
 #include "renderer/runtime/MaterialRuntimeDesc.hpp"
 #include "renderer/runtime/ShaderMaterialSource.hpp"
-#include <unordered_map>
 
 namespace engine::renderer {
 
 struct MaterialRuntimeBridge
 {
 private:
-    [[nodiscard]] static std::unordered_map<MaterialHandle, MaterialRuntimeDesc>& RuntimeDescs()
-    {
-        static std::unordered_map<MaterialHandle, MaterialRuntimeDesc> storage;
-        return storage;
-    }
-
     [[nodiscard]] static ShaderVariantFlag BuildFlags(const CompiledMaterialDesc& compiled,
                                                       MaterialFeatureFlags instanceOverrides) noexcept
     {
@@ -141,7 +134,7 @@ public:
             ValidatePolicyForDomain(compiled->renderState.renderPolicy, desc->domain, desc->name.c_str());
 #endif
 
-        RuntimeDescs()[material] = BuildRuntimeDesc(*compiled, runtime);
+        materials.m_runtimeDescs[material] = BuildRuntimeDesc(*compiled, runtime);
         if (MaterialInstance* inst = materials.GetInstance(material))
         {
             inst->dirty = true;
@@ -152,7 +145,7 @@ public:
     [[nodiscard]] static const MaterialRuntimeDesc* GetRuntimeDesc(const MaterialSystem& materials,
                                                                    MaterialHandle material) noexcept
     {
-        auto& storage = RuntimeDescs();
+        const auto& storage = materials.m_runtimeDescs;
         // PBR assets already use an instance of their shader permutation. A script
         // can instance that material again, so resolve the full chain.
         while (const MaterialInstance* instance = materials.GetInstance(material))

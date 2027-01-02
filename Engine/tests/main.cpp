@@ -32,6 +32,7 @@ int RunScriptModuleTests();
 int RunTextTests();
 int RunParticleTests();
 int RunSprite2DTests();
+int RunCamera2DTests();
 int RunCollision2DTests();
 #if defined(KROM_TESTS_HAVE_PHYSICS2D)
 int RunPhysics2DTests();
@@ -118,6 +119,7 @@ int main(int argc, char** argv)
     if (argc > 1 && std::strcmp(argv[1], "--2d") == 0)
     {
         int failed = RunSprite2DTests();
+        failed += RunCamera2DTests();
         failed += RunCollision2DTests();
 #if defined(KROM_TESTS_HAVE_PHYSICS2D)
         failed += RunPhysics2DTests();
@@ -178,6 +180,7 @@ int main(int argc, char** argv)
 #endif
 #if defined(KROM_TESTS_HAVE_SPRITE2D)
     failures += RunSprite2DTests();
+    failures += RunCamera2DTests();
     failures += RunCollision2DTests();
 #endif
 #if defined(KROM_TESTS_HAVE_PHYSICS2D)

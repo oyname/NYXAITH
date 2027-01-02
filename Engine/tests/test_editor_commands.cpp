@@ -2319,13 +2319,13 @@ static void TestThumbnailDiskCache(test::TestContext& ctx)
 
     // Verkleinern: 2x2-Bloecke werden gemittelt.
 
-    const std::vector<uint8_t> small = DownscaleRgba(std::vector<uint8_t>{
+    const std::vector<uint8_t> downscaledRgba = DownscaleRgba(std::vector<uint8_t>{
 
         0, 0, 0, 255,   100, 0, 0, 255,
 
         0, 0, 0, 255,   100, 0, 0, 255}, 2u, 2u, 2u);
 
-    CHECK(ctx, small.size() == 4u && small[0] == 50u && small[3] == 255u);
+    CHECK(ctx, downscaledRgba.size() == 4u && downscaledRgba[0] == 50u && downscaledRgba[3] == 255u);
 
     std::filesystem::remove_all(project, ec);
 
@@ -2505,9 +2505,9 @@ static void TestTransformClipboardCoordinateSpaces(test::TestContext& ctx)
 
     TransformSystem transforms; transforms.Update(world);
 
-    auto near = [](float a, float b) { return std::fabs(a-b) < 0.0001f; };
+    auto nearlyEqual = [](float a, float b) { return std::fabs(a-b) < 0.0001f; };
 
-    auto sameVector = [&](math::Vec3 a, math::Vec3 b) { return near(a.x,b.x) && near(a.y,b.y) && near(a.z,b.z); };
+    auto sameVector = [&](math::Vec3 a, math::Vec3 b) { return nearlyEqual(a.x,b.x) && nearlyEqual(a.y,b.y) && nearlyEqual(a.z,b.z); };
 
     const auto originalLocal = *world.Get<TransformComponent>(target);
 
@@ -5214,7 +5214,7 @@ static void TestUiWindowCanvas(test::TestContext& ctx)
     frame();
 
     const auto element = [&](const char* name) -> const ui::UiElement& { return *ui::FindUiElement(*OpenUiLayoutCopy(path), name); };
-    const auto near = [](float a, float b) { return std::abs(a - b) < 0.02f; };
+    const auto offsetsMatch = [](float a, float b) { return std::abs(a - b) < 0.02f; };
     const auto mouse = [&](float x, float y) {
         float sx = 0.f, sy = 0.f;
         CHECK(ctx, UiCanvasToScreen(x, y, sx, sy));
@@ -5247,14 +5247,14 @@ static void TestUiWindowCanvas(test::TestContext& ctx)
     button(false);
     CHECK(ctx, SelectedUiElements(path) == std::vector<std::string>{"A"});
     drag(550.f, 350.f, 603.f, 377.f);
-    CHECK(ctx, near(element("A").x.offset, 450.f) && near(element("A").y.offset, 330.f));
+    CHECK(ctx, offsetsMatch(element("A").x.offset, 450.f) && offsetsMatch(element("A").y.offset, 330.f));
     CHECK(ctx, UndoEditorHistory(editor));   // the whole drag is one step
-    CHECK(ctx, near(element("A").x.offset, 400.f) && near(element("A").y.offset, 300.f));
+    CHECK(ctx, offsetsMatch(element("A").x.offset, 400.f) && offsetsMatch(element("A").y.offset, 300.f));
     frame();
 
     // Inside a selected element the drag takes the whole, a click picks the child.
     drag(430.f, 330.f, 480.f, 330.f);
-    CHECK(ctx, near(element("A").x.offset, 450.f) && near(element("A/Child").x.offset, 10.f));
+    CHECK(ctx, offsetsMatch(element("A").x.offset, 450.f) && offsetsMatch(element("A/Child").x.offset, 10.f));
     mouse(480.f, 330.f);
     button(true);
     button(false);
@@ -5262,7 +5262,7 @@ static void TestUiWindowCanvas(test::TestContext& ctx)
 
     // Edges of siblings win over the grid: B's top comes to A's top, anchored at the bottom.
     drag(1360.f, 840.f, 1360.f, 343.f);
-    CHECK(ctx, near(element("B").y.offset, 1080.f - 300.f - 80.f) && element("B").y.anchor == ui::UiAnchor::End);
+    CHECK(ctx, offsetsMatch(element("B").y.offset, 1080.f - 300.f - 80.f) && element("B").y.anchor == ui::UiAnchor::End);
     // Alt places freely.
     io.AddKeyEvent(ImGuiMod_Alt, true);
     drag(1360.f, 340.f, 1363.f, 443.f);
@@ -5275,15 +5275,15 @@ static void TestUiWindowCanvas(test::TestContext& ctx)
     const float middle = 1080.f - element("B").y.offset - 40.f;
     drag(right, middle, right + 61.f, middle);
     const float newRight = 1920.f - element("B").x.offset;
-    CHECK(ctx, near(newRight - element("B").x.size, left) && near(std::round(newRight / 10.f) * 10.f, newRight));
-    CHECK(ctx, near(element("B").y.size, 80.f));
+    CHECK(ctx, offsetsMatch(newRight - element("B").x.size, left) && offsetsMatch(std::round(newRight / 10.f) * 10.f, newRight));
+    CHECK(ctx, offsetsMatch(element("B").y.size, 80.f));
 
     // Rubber band around both, then arrow keys.
     drag(300.f, 200.f, 1700.f, 900.f);
     CHECK_EQ(ctx, SelectedUiElements(path).size(), size_t{2});
     const float ax = element("A").x.offset, bx = element("B").x.offset;
     key(ImGuiKey_RightArrow);
-    CHECK(ctx, near(element("A").x.offset, ax + 1.f) && near(element("B").x.offset, bx - 1.f));
+    CHECK(ctx, offsetsMatch(element("A").x.offset, ax + 1.f) && offsetsMatch(element("B").x.offset, bx - 1.f));
 
     // Copy, paste, delete.
     io.AddKeyEvent(ImGuiMod_Ctrl, true);
@@ -5295,12 +5295,12 @@ static void TestUiWindowCanvas(test::TestContext& ctx)
     CHECK_EQ(ctx, OpenUiLayoutCopy(path)->elements.size(), size_t{2});
     for (int i = 0; i < 3; ++i)
         CHECK(ctx, UndoEditorHistory(editor));
-    CHECK(ctx, near(element("A").x.offset, ax));
+    CHECK(ctx, offsetsMatch(element("A").x.offset, ax));
 
     // The picture for the app, in the size of its target.
     frame();
     const ui::UiFrame* picture = UiWindowFrame(editor, 960u, 540u);
-    CHECK(ctx, picture && picture->layouts.size() == 1u && near(picture->layouts[0]->canvas.scale, 0.5f));
+    CHECK(ctx, picture && picture->layouts.size() == 1u && offsetsMatch(picture->layouts[0]->canvas.scale, 0.5f));
     CHECK(ctx, picture && UiWindowFrame(editor, 960u, 540u)->revision == picture->revision);
 
     (void)SaveOpenUiLayoutsIfChanged(editor);
@@ -7512,43 +7512,43 @@ static void TestSurfaceSnap(test::TestContext& ctx)
         engine::renderer::addons::editor::detail::SnapEntityToSurface(editor);
         return world.Get<TransformComponent>(entity)->localPosition;
     };
-    const auto near = [](float a, float b) { return std::abs(a - b) < 0.02f; };
+    const auto nearlyEqual = [](float a, float b) { return std::abs(a - b) < 0.02f; };
 
     add("Hill", hill, {}, 50.f);
     // The uphill edge of the cube (x = 1) rests on y = 25.5.
     const EntityID box = add("Box", cube, {0.f, 40.f, 0.f}, 1.f);
-    CHECK(ctx, near(snap(box, -1).y, 26.5f));
+    CHECK(ctx, nearlyEqual(snap(box, -1).y, 26.5f));
     CHECK(ctx, CanUndoEditorHistory(state) && UndoEditorHistory(editor));
     CHECK_EQ(ctx, world.Get<TransformComponent>(box)->localPosition.y, 40.f);
     // Stuck in the ground: it comes up.
     world.Get<TransformComponent>(box)->localPosition.y = 26.f;
-    CHECK(ctx, near(snap(box, 1).y, 26.5f));
+    CHECK(ctx, nearlyEqual(snap(box, 1).y, 26.5f));
 
     // Nearest first; once it touches, G goes to the other side.
     add("Ceiling", cube, {0.f, 40.f, 0.f}, 1.f);
     world.Get<TransformComponent>(box)->localPosition.y = 36.f;
-    CHECK(ctx, near(snap(box, 1).y, 38.f));
-    CHECK(ctx, near(snap(box, 1).y, 26.5f));
-    CHECK(ctx, near(snap(box, 1).y, 38.f));
+    CHECK(ctx, nearlyEqual(snap(box, 1).y, 38.f));
+    CHECK(ctx, nearlyEqual(snap(box, 1).y, 26.5f));
+    CHECK(ctx, nearlyEqual(snap(box, 1).y, 38.f));
 
     // Sideways along x and z, without moving on the other axes.
     world.Get<TransformComponent>(box)->localPosition = {0.f, 80.f, 0.f};
     add("Right", cube, {6.f, 80.f, 0.f}, 1.f);
     add("Back", cube, {0.f, 80.f, -7.f}, 1.f);
     auto at = snap(box, 0);
-    CHECK(ctx, near(at.x, 4.f) && at.y == 80.f && at.z == 0.f);
+    CHECK(ctx, nearlyEqual(at.x, 4.f) && at.y == 80.f && at.z == 0.f);
     world.Get<TransformComponent>(box)->localPosition.x = 0.f;
     at = snap(box, 2);
-    CHECK(ctx, near(at.z, -5.f) && at.y == 80.f && at.x == 0.f);
+    CHECK(ctx, nearlyEqual(at.z, -5.f) && at.y == 80.f && at.x == 0.f);
 
     // A model whose top object has no mesh moves with its parts, and a light lands on its position.
     const EntityID model = add("Model", {}, {20.f, 60.f, 0.f}, 0.f);
     const EntityID part = add("Part", cube, {0.f, 3.f, 0.f}, 1.f);
     CHECK(ctx, ReparentEntity(editor, part, model));
     world.Get<TransformComponent>(part)->localPosition = {0.f, 3.f, 0.f};
-    CHECK(ctx, near(snap(model, -1).y, 33.5f));
+    CHECK(ctx, nearlyEqual(snap(model, -1).y, 33.5f));
     const EntityID light = add("Light", {}, {-20.f, 60.f, 0.f}, 0.f);
-    CHECK(ctx, near(snap(light, -1).y, 15.f));
+    CHECK(ctx, nearlyEqual(snap(light, -1).y, 15.f));
 }
 
 static void TestDeleteSelectionShortcut(test::TestContext& ctx)

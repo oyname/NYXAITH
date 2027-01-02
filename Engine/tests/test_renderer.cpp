@@ -110,8 +110,10 @@
 #include <fstream>
 #include <iterator>
 #include <sstream>
+#include <stdexcept>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include <limits>
 
@@ -266,6 +268,11 @@ static void TestDoubleSidedOverridesCullMode(test::TestContext& ctx);
 static void TestUnlitAddonFactory(test::TestContext& ctx);
 static void TestUnlitAddonShaderAssetSet(test::TestContext& ctx);
 static void TestLitAddonFactory(test::TestContext& ctx);
+static void TestLitWrapperLifetime(test::TestContext& ctx);
+static void TestUnlitWrapperLifetime(test::TestContext& ctx);
+static void TestMaterialNameLookup(test::TestContext& ctx);
+static void TestRuntimeDescsPerMaterialSystem(test::TestContext& ctx);
+static TextureHandle BlobTexture(MaterialSystem& materials, MaterialHandle handle, const char* name);
 static void TestLitAddonShaderAssetSet(test::TestContext& ctx);
 static void TestStandardFrameRecipe(test::TestContext& ctx);
 static void TestShaderRuntimeEndToEnd(test::TestContext& ctx);
@@ -989,13 +996,8 @@ static void TestUnlitAddonFactory(test::TestContext& ctx)
     CHECK(ctx, material.SetAlbedo(TextureHandle::Make(41u, 1u)));
     CHECK(ctx, material.SetEmissive(TextureHandle::Make(42u, 1u)));
 
-    const MaterialInstance* inst = ms.GetInstance(material.Handle());
-    CHECK(ctx, inst != nullptr);
-    if (inst != nullptr)
-    {
-        CHECK_EQ(ctx, inst->parameters.GetTexture(TexSlots::Albedo), TextureHandle::Make(41u, 1u));
-        CHECK_EQ(ctx, inst->parameters.GetTexture(TexSlots::Emissive), TextureHandle::Make(42u, 1u));
-    }
+    CHECK_EQ(ctx, BlobTexture(ms, material.Handle(), "albedo"), TextureHandle::Make(41u, 1u));
+    CHECK_EQ(ctx, BlobTexture(ms, material.Handle(), "emissive"), TextureHandle::Make(42u, 1u));
 }
 
 static void TestLitAddonShaderAssetSet(test::TestContext& ctx)
@@ -1039,13 +1041,168 @@ static void TestLitAddonFactory(test::TestContext& ctx)
     CHECK(ctx, material.SetAlbedo(TextureHandle::Make(51u, 1u)));
     CHECK(ctx, material.SetEmissive(TextureHandle::Make(52u, 1u)));
 
-    const MaterialInstance* inst = ms.GetInstance(material.Handle());
-    CHECK(ctx, inst != nullptr);
-    if (inst != nullptr)
+    CHECK_EQ(ctx, BlobTexture(ms, material.Handle(), "albedo"), TextureHandle::Make(51u, 1u));
+    CHECK_EQ(ctx, BlobTexture(ms, material.Handle(), "emissive"), TextureHandle::Make(52u, 1u));
+}
+
+// The texture a draw reads: the parameter block after GetCBData, at the layout index of the name.
+static TextureHandle BlobTexture(MaterialSystem& materials, MaterialHandle handle, const char* name)
+{
+    (void)materials.GetCBData(handle);
+    const MaterialParameterLayout* layout = materials.GetParameterLayout(handle);
+    const int32_t index = layout ? layout->FindSlotIndexByName(name) : -1;
+    return index >= 0 ? materials.GetInstance(handle)->parameters.GetTexture(static_cast<uint32_t>(index))
+                      : TextureHandle::Invalid();
+}
+
+template<typename Fn>
+static bool ThrowsRuntimeError(Fn&& fn)
+{
+    try { fn(); }
+    catch (const std::runtime_error&) { return true; }
+    return false;
+}
+
+// A wrapper keeps working while the material system grows, and does not reach the
+// material that takes over the slot of its destroyed one. setters: all but SetAlbedo.
+template<typename Material, typename CreateInfo, typename Setters>
+static void CheckMaterialWrapperLifetime(test::TestContext& ctx, Setters&& setters)
+{
+    const TextureHandle texture = TextureHandle::Make(42u, 1u);
+    const auto create = [](MaterialSystem& ms, const std::string& name) {
+        CreateInfo info{};
+        info.name = name;
+        return Material::Create(ms, info);
+    };
     {
-        CHECK_EQ(ctx, inst->parameters.GetTexture(TexSlots::Albedo), TextureHandle::Make(51u, 1u));
-        CHECK_EQ(ctx, inst->parameters.GetTexture(TexSlots::Emissive), TextureHandle::Make(52u, 1u));
+        MaterialSystem ms;
+        Material a = create(ms, "A");
+        const auto address = reinterpret_cast<uintptr_t>(ms.GetInstance(a.Handle()));   // compared, never read
+        for (int i = 0; i < 1000 && reinterpret_cast<uintptr_t>(ms.GetInstance(a.Handle())) == address; ++i)
+            (void)create(ms, "Filler" + std::to_string(i));
+        CHECK(ctx, reinterpret_cast<uintptr_t>(ms.GetInstance(a.Handle())) != address);
+        CHECK(ctx, a.IsValid());
+        CHECK(ctx, &a.Raw() == ms.GetInstance(a.Handle()));
+        CHECK(ctx, &std::as_const(a).Raw() == ms.GetInstance(a.Handle()));
+        CHECK(ctx, a.SetAlbedo(texture));
+        CHECK_EQ(ctx, BlobTexture(ms, a.Handle(), "albedo"), texture);
+        for (const bool set : setters(a))
+            CHECK(ctx, set);
     }
+    {
+        MaterialSystem ms;
+        Material a = create(ms, "A");
+        ms.DestroyMaterial(a.Handle());
+        CHECK(ctx, !a.IsValid());
+
+        Material b = create(ms, "B");
+        CHECK_EQ(ctx, b.Handle().Index(), a.Handle().Index());
+        CHECK(ctx, b.Handle() != a.Handle());
+        const std::vector<uint8_t> constants = ms.GetCBData(b.Handle());
+        const uint64_t revision = ms.GetRevision(b.Handle());
+
+        CHECK(ctx, !a.IsValid());
+        CHECK(ctx, ThrowsRuntimeError([&] { (void)a.Raw(); }));
+        CHECK(ctx, ThrowsRuntimeError([&] { (void)std::as_const(a).Raw(); }));
+        CHECK(ctx, !a.SetAlbedo(texture));
+        for (const bool set : setters(a))
+            CHECK(ctx, !set);
+
+        // Read before GetCBData: a direct write would show here.
+        const MaterialInstance& instance = *ms.GetInstance(b.Handle());
+        bool untouched = true;
+        for (uint32_t i = 0u; i < ms.GetParameterLayout(b.Handle())->slotCount; ++i)
+            untouched = untouched && !instance.parameters.GetTexture(i).IsValid();
+        CHECK(ctx, untouched);
+        CHECK_EQ(ctx, ms.GetRevision(b.Handle()), revision);
+        CHECK(ctx, ms.GetCBData(b.Handle()) == constants);
+        CHECK(ctx, !BlobTexture(ms, b.Handle(), "albedo").IsValid());
+
+        CHECK(ctx, b.SetAlbedo(texture));
+        CHECK_EQ(ctx, BlobTexture(ms, b.Handle(), "albedo"), texture);
+    }
+    Material empty;
+    CHECK(ctx, !empty.IsValid() && !empty.SetAlbedo(texture));
+    CHECK(ctx, ThrowsRuntimeError([&] { (void)empty.Raw(); }));
+}
+
+static void TestLitWrapperLifetime(test::TestContext& ctx)
+{
+    CheckMaterialWrapperLifetime<lit::LitMaterial, lit::LitMaterialCreateInfo>(ctx, [](lit::LitMaterial& m) {
+        const TextureHandle texture = TextureHandle::Make(43u, 1u);
+        return std::vector<bool>{
+            m.SetBaseColorFactor({0.1f, 0.2f, 0.3f, 1.f}), m.SetEmissiveFactor({0.4f, 0.5f, 0.6f, 1.f}),
+            m.SetSpecularStrength(0.7f), m.SetRoughnessFactor(0.8f), m.SetOpacityFactor(0.9f),
+            m.SetAlphaCutoff(0.1f), m.SetNormal(texture), m.SetEmissive(texture)};
+    });
+}
+
+static void TestUnlitWrapperLifetime(test::TestContext& ctx)
+{
+    CheckMaterialWrapperLifetime<unlit::UnlitMaterial, unlit::UnlitMaterialCreateInfo>(ctx, [](unlit::UnlitMaterial& m) {
+        return std::vector<bool>{
+            m.SetBaseColorFactor({0.1f, 0.2f, 0.3f, 1.f}), m.SetEmissiveFactor({0.4f, 0.5f, 0.6f, 1.f}),
+            m.SetOpacityFactor(0.9f), m.SetAlphaCutoff(0.1f), m.SetEmissive(TextureHandle::Make(43u, 1u))};
+    });
+}
+
+// Two materials may share a name. FindMaterial returns the living one registered last,
+// whichever of them is destroyed first.
+static void TestMaterialNameLookup(test::TestContext& ctx)
+{
+    for (const bool instances : {false, true})
+        for (const bool newestFirst : {false, true})
+        {
+            MaterialSystem ms;
+            MaterialDesc desc{};
+            desc.name = "base";
+            const MaterialHandle base = ms.RegisterMaterial(desc);
+            desc.name = "same";
+            const auto create = [&] { return instances ? ms.CreateInstance(base, "same") : ms.RegisterMaterial(desc); };
+            const MaterialHandle a = create();
+            const MaterialHandle b = create();
+            CHECK_EQ(ctx, ms.FindMaterial("same"), b);
+            ms.DestroyMaterial(newestFirst ? b : a);
+            CHECK_EQ(ctx, ms.FindMaterial("same"), newestFirst ? a : b);
+            ms.DestroyMaterial(newestFirst ? b : a);   // stale handle: no effect
+            CHECK_EQ(ctx, ms.FindMaterial("same"), newestFirst ? a : b);
+            const MaterialHandle c = create();   // takes over the freed slot
+            CHECK_EQ(ctx, ms.FindMaterial("same"), c);
+            ms.DestroyMaterial(c);
+            ms.DestroyMaterial(newestFirst ? a : b);
+            CHECK(ctx, !ms.FindMaterial("same").IsValid());
+            CHECK_EQ(ctx, ms.FindMaterial("base"), base);
+        }
+}
+
+// Handles of two material systems have the same values; their runtime descs do not mix.
+static void TestRuntimeDescsPerMaterialSystem(test::TestContext& ctx)
+{
+    const auto create = [](MaterialSystem& ms, const char* name, bool doubleSided) {
+        lit::LitMaterialCreateInfo info{};
+        info.name = name;
+        info.doubleSided = doubleSided;
+        return lit::LitMaterial::Register(ms, info);
+    };
+    MaterialSystem ms;
+    const MaterialHandle base = create(ms, "base", true);
+    const MaterialHandle child = ms.CreateInstance(base, "child");
+    {
+        MaterialSystem other;
+        CHECK_EQ(ctx, create(other, "x", false), base);
+        CHECK_EQ(ctx, create(other, "y", false), child);
+    }
+    const MaterialRuntimeDesc* runtime = MaterialRuntimeBridge::GetRuntimeDesc(ms, child);
+    CHECK(ctx, runtime != nullptr && runtime == MaterialRuntimeBridge::GetRuntimeDesc(ms, base));
+    if (runtime)
+        CHECK_EQ(ctx, runtime->rasterizer.cullMode, CullMode::None);
+
+    ms.DestroyMaterial(child);
+    ms.DestroyMaterial(base);
+    CHECK(ctx, MaterialRuntimeBridge::GetRuntimeDesc(ms, base) == nullptr);
+    MaterialDesc desc{};
+    desc.name = "plain";
+    CHECK(ctx, MaterialRuntimeBridge::GetRuntimeDesc(ms, ms.RegisterMaterial(desc)) == nullptr);
 }
 
 static void TestPbrMasterMaterial(test::TestContext& ctx)
@@ -12010,6 +12167,10 @@ int RunRendererTests()
         .Add("Unlit addon factory",        TestUnlitAddonFactory)
         .Add("Lit addon shader asset set", TestLitAddonShaderAssetSet)
         .Add("Lit addon factory",          TestLitAddonFactory)
+        .Add("Lit wrapper after growth and slot reuse", TestLitWrapperLifetime)
+        .Add("Unlit wrapper after growth and slot reuse", TestUnlitWrapperLifetime)
+        .Add("Materials with the same name stay findable", TestMaterialNameLookup)
+        .Add("Runtime descs belong to their material system", TestRuntimeDescsPerMaterialSystem)
         .Add("PBR master material",        TestPbrMasterMaterial)
         .Add("Double-sided overrides cull mode", TestDoubleSidedOverridesCullMode)
         .Add("Standard frame recipe", TestStandardFrameRecipe)
