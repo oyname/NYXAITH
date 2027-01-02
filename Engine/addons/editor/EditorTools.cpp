@@ -972,18 +972,24 @@ public:
     {
         State& s = Get();
         const auto queue = [&s](const std::string& path) { return [&s, path] { s.pending.push_back(path); }; };
+        // Tools of the project have one place: Tools > Project Tools. A tool that names a
+        // menu of its own ("Level/Build") keeps it. The check mark shows an open window.
+        const std::string group = std::string("Tools/") + Translate("editor_tools.menu") + "/";
+        const auto place = [&group](const std::string& path) {
+            if (path.starts_with("Tools/"))
+                return group + path.substr(6u);
+            return path.find('/') == std::string::npos ? group + path : path;
+        };
+        const size_t before = commands.size();
         for (const auto& window : s.windows)
-            commands.push_back({window.path, queue(window.path), window.open});
+            commands.push_back({place(window.path), queue(window.path), window.open});
         for (const auto& command : s.commands)
-            commands.push_back({command.path, queue(command.path), false});
+            commands.push_back({place(command.path), queue(command.path), false});
         if (!s.actions.create)
             return;
-        const std::string group = std::string("Tools/") + Translate("editor_tools.menu") + "/";
-        commands.push_back({group + Translate("editor_tools.new"), [&s] { s.actions.create("NewTool"); }, false});
-        commands.push_back({group + Translate("editor_tools.terrain"), [&s] { s.actions.create("TerrainEditor"); }, false});
-        commands.push_back({group + Translate("editor_tools.level"), [&s] { s.actions.create("LevelEditor"); }, false});
-        commands.push_back({group + Translate("editor_tools.script_walk"), [&s] { s.actions.create("scripts/WalkController"); }, false});
-        commands.push_back({group + Translate("editor_tools.script_drive"), [&s] { s.actions.create("scripts/CarController"); }, false});
+        const bool separator = std::any_of(commands.begin() + static_cast<std::ptrdiff_t>(before), commands.end(),
+                                           [&](const auto& command) { return command.path.starts_with(group); });
+        commands.push_back({group + Translate("editor_tools.new"), [&s] { s.actions.create("NewTool"); }, false, separator});
         commands.push_back({group + Translate("editor_tools.rebuild"), s.actions.rebuild, false});
     }
 

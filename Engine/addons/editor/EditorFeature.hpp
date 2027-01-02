@@ -329,9 +329,9 @@ struct EditorState
     // Box, bekommt sie im Viewport die Ziehgriffe.
     int          colliderEditShape  = 0;
 
-    // Snap-Achsen-Erkennung
-    math::Vec3   snapLastPos        = {};
-    int          snapAxis           = -1;   // -1=alle, 0=X, 1=Y, 2=Z
+    // Key G: the gizmo arrow clicked last, for the entity it was clicked on
+    EntityID     snapAxisEntity     = NULL_ENTITY;
+    int          snapAxis           = -1;   // -1=none (y), 0=X, 1=Y, 2=Z
 
     // Transform-Gizmo (3D-Pfeile zum Verschieben)
     int          gizmoHoveredAxis    = -1;  // -1=keiner, 0=X, 1=Y, 2=Z

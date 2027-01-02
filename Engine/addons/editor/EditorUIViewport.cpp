@@ -193,39 +193,6 @@ static std::array<OBBFace, 6> ComputeBoxFaces(const EditableBox& box)
     return ComputeBoxFaces(box.entityWorld, *box.centerOffset, box.orientation, *box.halfExtents);
 }
 
-// Ray vs World-Space AABB (BoundsComponent). Gibt Eintrittsdistanz t zurück.
-// Nur t > 0 ist ein Vorwärts-Treffer; -1 = kein Treffer.
-static float RayVsWorldAABB(const math::Vec3& rayOrigin,
-                             const math::Vec3& rayDir,
-                             const BoundsComponent& bounds)
-{
-    const float cx = bounds.centerWorld.x, cy = bounds.centerWorld.y, cz = bounds.centerWorld.z;
-    const float ex = bounds.extentsWorld.x, ey = bounds.extentsWorld.y, ez = bounds.extentsWorld.z;
-    const float o[3] = { rayOrigin.x, rayOrigin.y, rayOrigin.z };
-    const float d[3] = { rayDir.x,    rayDir.y,    rayDir.z    };
-    const float c[3] = { cx, cy, cz };
-    const float e[3] = { ex, ey, ez };
-
-    float tMin = -1e30f, tMax = 1e30f;
-    for (int i = 0; i < 3; ++i)
-    {
-        if (std::abs(d[i]) < 1e-8f)
-        {
-            if (o[i] < c[i] - e[i] || o[i] > c[i] + e[i]) return -1.f;
-        }
-        else
-        {
-            float t1 = (c[i] - e[i] - o[i]) / d[i];
-            float t2 = (c[i] + e[i] - o[i]) / d[i];
-            if (t1 > t2) std::swap(t1, t2);
-            tMin = std::max(tMin, t1);
-            tMax = std::min(tMax, t2);
-            if (tMin > tMax) return -1.f;
-        }
-    }
-    return (tMin > 0.f) ? tMin : -1.f;
-}
-
 // ── Physik-Collider: Drahtgitter ─────────────────────────────────────────────
 // Zeigt alle Formen des Koerpers, zu dem die Selektion gehoert (Rigidbody-
 // Entity bzw. Selektion selbst + Kinder). Die eigenen Formen der Selektion
@@ -675,7 +642,9 @@ static bool UpdateDpadGizmo(EditorFrameContext& ctx,
                        center + axes[i] * (offsets[i] * scale),
                        rotations[i],
                        {scale, scale, scale});
-        const bool highlighted = handlesInput && (ctx.state.gizmoHoveredAxis == i || ctx.state.gizmoDragAxis == i);
+        // The clicked arrow stays marked: key G snaps along it.
+        const bool clicked = ctx.state.snapAxis == i && ctx.state.gizmoHoveredAxis < 0;
+        const bool highlighted = handlesInput && (clicked || ctx.state.gizmoHoveredAxis == i || ctx.state.gizmoDragAxis == i);
         const std::string& materialPath = highlighted ? yellowMat : normalMat[i];
         if (auto* material = ctx.world.Get<MaterialComponent>(entity))
         {
@@ -1200,103 +1169,6 @@ void CollectBodyShapes(const ecs::World& world, EntityID root, BodyShapes& out, 
         for (const EntityID child : children->children)
             if (world.IsAlive(child) && !world.Has<RigidBodyComponent>(child))
                 CollectBodyShapes(world, child, out, depth + 1u);
-}
-
-// Trackt die Bewegungsachse des selektierten Entitys anhand des Weltpositions-Deltas.
-// Muss jeden Frame vor SnapEntityToSurface aufgerufen werden.
-void UpdateSnapAxis(EditorFrameContext& ctx)
-{
-    EditorState& st = ctx.state;
-    const EntityID selected = st.selectedEntity;
-
-    if (!selected.IsValid())
-    {
-        st.snapAxis = -1;
-        return;
-    }
-
-    const auto* wtc = std::as_const(ctx.world).Get<WorldTransformComponent>(selected);
-    if (!wtc) { st.snapAxis = -1; return; }
-
-    const math::Vec3 delta = {
-        std::abs(wtc->position.x - st.snapLastPos.x),
-        std::abs(wtc->position.y - st.snapLastPos.y),
-        std::abs(wtc->position.z - st.snapLastPos.z)
-    };
-    st.snapLastPos = wtc->position;
-
-    constexpr float kThreshold = 0.0005f; // unter diesem Wert: keine Bewegung erkannt
-    const float maxDelta = std::max({delta.x, delta.y, delta.z});
-    if (maxDelta < kThreshold)
-        return; // Achse beibehalten wenn keine Bewegung
-
-    if (delta.x >= delta.y && delta.x >= delta.z)      st.snapAxis = 0;
-    else if (delta.y >= delta.x && delta.y >= delta.z) st.snapAxis = 1;
-    else                                                st.snapAxis = 2;
-}
-
-// Rastet das selektierte Entity an der nächsten Oberfläche entlang der erkannten Achse ein.
-// snapAxis == -1: alle 6 Richtungen; 0/1/2: nur ±X/±Y/±Z.
-void SnapEntityToSurface(EditorFrameContext& ctx)
-{
-    const EntityID selected = ctx.state.selectedEntity;
-    if (!selected.IsValid()) return;
-
-    const auto* bounds = std::as_const(ctx.world).Get<BoundsComponent>(selected);
-    const auto* wtc    = std::as_const(ctx.world).Get<WorldTransformComponent>(selected);
-    auto*       tc     = ctx.world.Get<TransformComponent>(selected);
-    if (!bounds || !wtc || !tc) return;
-
-    const math::Vec3 cx = bounds->centerWorld;
-    const math::Vec3 ex = bounds->extentsWorld;
-
-    struct SnapCandidate { math::Vec3 origin; math::Vec3 dir; };
-    const SnapCandidate kAll[6] = {
-        { {cx.x - ex.x, cx.y, cx.z}, {-1.f,  0.f,  0.f} },
-        { {cx.x + ex.x, cx.y, cx.z}, { 1.f,  0.f,  0.f} },
-        { {cx.x, cx.y - ex.y, cx.z}, { 0.f, -1.f,  0.f} },
-        { {cx.x, cx.y + ex.y, cx.z}, { 0.f,  1.f,  0.f} },
-        { {cx.x, cx.y, cx.z - ex.z}, { 0.f,  0.f, -1.f} },
-        { {cx.x, cx.y, cx.z + ex.z}, { 0.f,  0.f,  1.f} },
-    };
-
-    // Kandidaten nach erkannter Achse filtern
-    const int axis = ctx.state.snapAxis;
-    int first = 0, last = 6;
-    if (axis == 0) { first = 0; last = 2; } // ±X
-    if (axis == 1) { first = 2; last = 4; } // ±Y
-    if (axis == 2) { first = 4; last = 6; } // ±Z
-
-    constexpr float kMaxDist = 50.f;
-    float      bestT   = kMaxDist;
-    math::Vec3 bestDir = {0.f, -1.f, 0.f};
-    bool       found   = false;
-
-    for (int ci = first; ci < last; ++ci)
-    {
-        const auto& cand = kAll[ci];
-        ctx.world.ForEachAlive([&](EntityID e)
-        {
-            if (e == selected) return;
-            const auto* ob = std::as_const(ctx.world).Get<BoundsComponent>(e);
-            if (!ob) return;
-            const float t = RayVsWorldAABB(cand.origin, cand.dir, *ob);
-            if (t > 0.f && t < bestT)
-            {
-                bestT   = t;
-                bestDir = cand.dir;
-                found   = true;
-            }
-        });
-    }
-
-    if (!found) return;
-
-    const math::Vec3 newWorldPos = wtc->position + bestDir * bestT;
-
-    EditComponents<TransformComponent>(ctx, "history.position", selected, [&] {
-        SetWorldPosition(ctx, selected, *tc, newWorldPos);
-    });
 }
 
 // ── Phase 1: DebugDraw-Rendering ─────────────────────────────────────────────
@@ -2539,6 +2411,7 @@ void UpdateTransformGizmoInput(EditorFrameContext& ctx)
 
         BeginPendingSelectionComponentEdit<TransformComponent>(ctx, "gizmo.translate", "history.position");
         st.gizmoDragAxis       = st.gizmoHoveredAxis;
+        st.snapAxis            = st.gizmoHoveredAxis < 3 ? st.gizmoHoveredAxis : -1;
         st.gizmoDragStartPos   = center;
         st.gizmoDragStartMouse = {io.MousePos.x, io.MousePos.y};
         st.gizmoDragDepth      = camDist;
@@ -2561,7 +2434,10 @@ void UpdateTransformGizmoInput(EditorFrameContext& ctx)
     }
 
     // Drag fortführen
-    if (st.gizmoDragAxis >= 0 && ImGui::IsMouseDown(ImGuiMouseButton_Left))
+    // A click only picks the arrow for key G; the object moves once the mouse does.
+    constexpr float kClickSlop = 3.f;
+    if (st.gizmoDragAxis >= 0 && ImGui::IsMouseDown(ImGuiMouseButton_Left) &&
+        io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] >= kClickSlop * kClickSlop)
     {
         const float mouseDx    = io.MousePos.x - st.gizmoDragStartMouse.x;
         const float mouseDy    = io.MousePos.y - st.gizmoDragStartMouse.y;

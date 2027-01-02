@@ -5,7 +5,7 @@
 
 using namespace Nyx::Editor;
 
-// A window, opened in the menu bar under "My Tools".
+// A window, opened with Tools > Project Tools.
 class MyTool final : public Window
 {
 public:
@@ -37,7 +37,7 @@ private:
     std::string m_name = "Object";
     float m_height = 0.f;
 };
-NYX_EDITOR_WINDOW(MyTool, "My Tools/MyTool")
+NYX_EDITOR_WINDOW(MyTool, "Tools/MyTool")
 
 // A single command: puts the selected objects on the ground (y = 0).
 static void MyToolToGround(IEditor& editor)
@@ -50,7 +50,7 @@ static void MyToolToGround(IEditor& editor)
     }
     editor.EndUndo();
 }
-NYX_EDITOR_COMMAND(MyToolToGround, "My Tools/MyTool: To Ground")
+NYX_EDITOR_COMMAND(MyToolToGround, "Tools/MyTool: To Ground")
 
 // A section in the inspector, here for objects with a light.
 class MyToolLight final : public Inspector

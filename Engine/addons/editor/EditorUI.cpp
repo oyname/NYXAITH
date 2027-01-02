@@ -1927,7 +1927,7 @@ void DrawEditorPanels(EditorFrameContext& ctx)
     SelectEntityUnderMouse(ctx);
     UpdateEditorCamera(ctx);
 
-    // G: Snap to Surface — danach Bewegung sperren bis Maus losgelassen
+    // G: to the nearest object along the clicked arrow; no movement until the mouse is released
     if (!ImGui::GetIO().WantTextInput && !ctx.gameViewFocused &&
         ImGui::IsKeyPressed(ImGuiKey_G, /*repeat=*/false))
     {

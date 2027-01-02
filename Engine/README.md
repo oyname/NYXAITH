@@ -8,21 +8,21 @@ This directory contains the editor, renderer, runtime and add-ons. Build from th
 |---|---|
 | View | Show panels or reset the layout |
 | Edit | Undo, redo, 2D settings and editor preferences |
-| Tools | Animation, controllers, UI, particles, sprites, add-ons, assistant and the project's own tools |
-| Debugging | Normal view (F1), console, profiler, GPU diagnostics and FPS statistics |
+| Tools | Animation, controllers, UI, particles, sprites, assistant, add-ons and the project's own tools |
+| Debugging | Normal view (F1), profiler, GPU diagnostics and FPS statistics |
 | Layers button in the viewport | Shading, overlays, bookmarks, previews, on-demand rendering and supported rendering tools |
 
 Select the interface language in the launcher or under **Edit → Editor Settings → General → Interface Language**. The catalogs are [en.json](addons/editor/locales/en.json) and [de.json](addons/editor/locales/de.json). CMake embeds them in the editor. After editing a catalog, run `python -B tests/test_locales.py` and rebuild.
 
 ## Editor tools
 
-A project can extend the editor with its own windows, menus and inspector sections, for example a terrain or level editor. The editor itself is not rebuilt.
+A project can extend the editor with its own windows, menus and inspector sections, for example a terrain editor. The editor itself is not rebuilt.
 
 1. Choose **Tools → Project Tools → New Tool (C++)**. The editor creates `Assets/Editor/MyTool.cpp`.
-2. Open the new menu **My Tools**.
+2. Open it with **Tools → Project Tools → MyTool**.
 3. Change the file and save it. The editor compiles and reloads the tools, open windows stay open. Compiler errors appear in the console and the previous version keeps running.
 
-**Add Terrain Editor** and **Add Level Editor** in the same menu copy two complete tools into the project as a starting point.
+Every new project contains the terrain editor in `Assets/Editor` and two scripts in `Assets/Scripts`: `WalkController` for a figure and `CarController` for a vehicle. Change these files as you like. All tools are under **Tools → Project Tools**; a check mark shows an open tool.
 
 ```cpp
 #include "nyx_editor.h"

@@ -866,6 +866,8 @@ static void DrawMenuCommands(const std::vector<const EditorMenuCommand*>& comman
         const size_t slash = command->path.find('/', offset);
         if (slash == std::string::npos)
         {
+            if (command->separatorBefore)
+                ImGui::Separator();
             const std::string label = command->path.substr(offset) + "###command:" + command->path;
             if (ImGui::MenuItem(label.c_str(), nullptr, command->checked, static_cast<bool>(command->run)))
                 command->run();
@@ -986,6 +988,40 @@ static void DrawViewportViewMenu(EditorFrameContext& ctx)
     }
 }
 
+static void DrawFpsMenu(EditorFrameContext& ctx)
+{
+    EditorState& state = ctx.state;
+    if (ImGui::BeginMenu(LocalizedLabel("view.fps_stats", ICON_LC_MONITOR "  ").c_str()))
+    {
+        ImGui::MenuItem(Translate("settings.show_performance"), nullptr, &state.showPerfOverlay);
+        if (ImGui::BeginMenu(Translate("settings.perf_position")))
+        {
+            auto position = [](const char* axis, float& fraction) {
+                float percent = fraction * 100.f;
+                if (value_ui::SliderFloat(axis, &percent, 0.f, 100.f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp))
+                    fraction = percent / 100.f;
+            };
+            position("X", state.perfOverlayX);
+            position("Y", state.perfOverlayY);
+            ImGui::EndMenu();
+        }
+        ImGui::Separator();
+        const auto overlayDetail = [&](const char* label, const char* tip, bool& enabled) {
+            const bool showing = state.showPerfOverlay && enabled;
+            if (ImGui::MenuItem(Translate(label), nullptr, showing, ctx.drawIndirectAvailable))
+            {
+                enabled = !showing;
+                if (enabled)
+                    state.showPerfOverlay = true;
+            }
+            ImGui::SetItemTooltip("%s", Translate(tip));
+        };
+        overlayDetail("gpu_draw.occlusion_counter", "gpu_draw.occlusion_counter_tip", state.showOcclusionStats);
+        overlayDetail("gpu_draw.meshlet_counter", "gpu_draw.meshlet_counter_tip", state.showMeshletStats);
+        ImGui::EndMenu();
+    }
+}
+
 static void DrawViewportDiagnostics(EditorFrameContext& ctx)
 {
     EditorState& state = ctx.state;
@@ -1004,7 +1040,10 @@ static void DrawViewportDiagnostics(EditorFrameContext& ctx)
                                  Translate("probe.debug_weight"), Translate("probe.debug_so") };
     const uint32_t giView = std::min(state.surfaceCacheDebugView, 11u);
     const uint32_t probeView = std::min(state.probeDebugView, 3u);
+    // One view at a time: the normal one first, then what replaces it.
     ImGui::SeparatorText(Translate("view.diagnostics"));
+    if (ImGui::MenuItem(Translate("view.normal_return"), "F1", !ViewportDebugViewActive(state)))
+        SelectViewportMode(ctx, 0u, 0u, 0u);
     if (ImGui::BeginMenu(Translate("view.group_lighting")))
     {
         if (ImGui::MenuItem(Translate("settings.ibl_debug_diffuse"), nullptr, state.editorDebugFlags == DBG_VIEW_IBL_DIFF))
@@ -1014,17 +1053,6 @@ static void DrawViewportDiagnostics(EditorFrameContext& ctx)
         if (ImGui::MenuItem(Translate("view.shadow_cascades"), nullptr, state.editorDebugFlags == DBG_VIEW_SHADOW_CASCADE))
             SelectViewportMode(ctx, DBG_VIEW_SHADOW_CASCADE, 0u, 0u);
         ImGui::SetItemTooltip("%s", Translate("settings.shadow_cascade_debug_tip"));
-        ImGui::EndMenu();
-    }
-    if (ImGui::BeginMenu(Translate("probe.scene_title")))
-    {
-        for (uint32_t i = 1u; i < 4u; ++i)
-        {
-            ImGui::PushID(static_cast<int>(i));
-            if (ImGui::MenuItem(probeNames[i], nullptr, probeView == i))
-                SelectViewportMode(ctx, 0u, i, 0u);
-            ImGui::PopID();
-        }
         ImGui::EndMenu();
     }
     if (giViews && ImGui::BeginMenu(Translate("gi.title")))
@@ -1059,6 +1087,17 @@ static void DrawViewportDiagnostics(EditorFrameContext& ctx)
         }
         ImGui::EndMenu();
     }
+    if (ImGui::BeginMenu(Translate("probe.scene_title")))
+    {
+        for (uint32_t i = 1u; i < 4u; ++i)
+        {
+            ImGui::PushID(static_cast<int>(i));
+            if (ImGui::MenuItem(probeNames[i], nullptr, probeView == i))
+                SelectViewportMode(ctx, 0u, i, 0u);
+            ImGui::PopID();
+        }
+        ImGui::EndMenu();
+    }
     if (ImGui::MenuItem(Translate("view.meshlets"), nullptr, state.editorDebugFlags == DBG_VIEW_MESHLETS))
         SelectViewportMode(ctx, DBG_VIEW_MESHLETS, 0u, 0u);
     ImGui::SetItemTooltip("%s", Translate("view.meshlets_tip"));
@@ -1082,50 +1121,14 @@ static void DrawViewportDiagnostics(EditorFrameContext& ctx)
         ImGui::EndMenu();
     }
 
-    ImGui::SeparatorText(Translate("view.performance"));
-    if (ctx.drawIndirectAvailable && ImGui::BeginMenu(Translate("gpu_draw.title")))
-    {
-        ImGui::MenuItem(Translate("gpu_draw.indirect"), nullptr, &state.gpuIndirectOpaque);
-        ImGui::SetItemTooltip("%s", Translate("gpu_draw.indirect_tip"));
-        ImGui::MenuItem(Translate("gpu_draw.occlusion"), nullptr, &state.gpuOcclusion);
-        ImGui::SetItemTooltip("%s", Translate("gpu_draw.occlusion_tip"));
-        ImGui::BeginDisabled(!state.gpuOcclusion);
-        ImGui::MenuItem(Translate("gpu_draw.freeze"), nullptr, &state.gpuOcclusionFreeze);
-        ImGui::SetItemTooltip("%s", Translate("gpu_draw.freeze_tip"));
-        ImGui::MenuItem(Translate("gpu_draw.meshlets"), nullptr, &state.gpuMeshletCulling);
-        ImGui::SetItemTooltip("%s", Translate("gpu_draw.meshlets_tip"));
-        ImGui::EndDisabled();
-        ImGui::EndMenu();
-    }
-    if (ImGui::BeginMenu(Translate("view.fps_stats")))
-    {
-        ImGui::MenuItem(Translate("settings.show_performance"), nullptr, &state.showPerfOverlay);
-        if (ImGui::BeginMenu(Translate("settings.perf_position")))
-        {
-            auto position = [](const char* axis, float& fraction) {
-                float percent = fraction * 100.f;
-                if (value_ui::SliderFloat(axis, &percent, 0.f, 100.f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp))
-                    fraction = percent / 100.f;
-            };
-            position("X", state.perfOverlayX);
-            position("Y", state.perfOverlayY);
-            ImGui::EndMenu();
-        }
-        ImGui::Separator();
-        const auto overlayDetail = [&](const char* label, const char* tip, bool& enabled) {
-            const bool showing = state.showPerfOverlay && enabled;
-            if (ImGui::MenuItem(Translate(label), nullptr, showing, ctx.drawIndirectAvailable))
-            {
-                enabled = !showing;
-                if (enabled)
-                    state.showPerfOverlay = true;
-            }
-            ImGui::SetItemTooltip("%s", Translate(tip));
-        };
-        overlayDetail("gpu_draw.occlusion_counter", "gpu_draw.occlusion_counter_tip", state.showOcclusionStats);
-        overlayDetail("gpu_draw.meshlet_counter", "gpu_draw.meshlet_counter_tip", state.showMeshletStats);
-        ImGui::EndMenu();
-    }
+    // Only tests: what the game uses is in the project settings (rendering).
+    if (!ctx.drawIndirectAvailable)
+        return;
+    ImGui::SeparatorText(Translate("view.tests"));
+    ImGui::MenuItem(Translate("gpu_draw.freeze"), nullptr, &state.gpuOcclusionFreeze, state.gpuOcclusion);
+    ImGui::SetItemTooltip("%s", Translate("gpu_draw.freeze_tip"));
+    ImGui::MenuItem(Translate("gpu_draw.indirect"), nullptr, &state.gpuIndirectOpaque);
+    ImGui::SetItemTooltip("%s", Translate("gpu_draw.indirect_tip"));
 }
 
 static bool ToolbarButton(const char* id, ToolbarGlyph glyph, bool selected,
@@ -2299,7 +2302,7 @@ static void DrawProjectRenderSettings(EditorFrameContext& ctx)
         ImGui::PopID();
     }, "gi.enabled_tip");
 
-    // Culling: project values; the view menu (GPU drawing) changes them for the session.
+    // Culling: project values; the MCP tools can change them for the session.
     SettingsToggleSection("##settings_culling", "culling.title", ICON_LC_SCAN_EYE, rendering.occlusionCulling,
                           ctx.drawIndirectAvailable, [&] {
         ImGui::PushID("culling");
@@ -3882,6 +3885,10 @@ void DrawFileMenuBar(EditorFrameContext& ctx)
                 ctx.focusGamePanel = true;
             ImGui::MenuItem(LocalizedLabel("menu.hierarchy", ICON_LC_LIST_TREE "  ").c_str(), nullptr, &ctx.hierarchyPanelVisible);
             ImGui::MenuItem(LocalizedLabel("panel.assets", ICON_LC_FOLDER "  ").c_str(), nullptr, &ctx.assetsPanelVisible);
+            // Opening the console also selects its tab (it shares the dock with Assets).
+            if (ImGui::MenuItem(LocalizedLabel("assets.console", ICON_LC_TERMINAL "  ").c_str(), nullptr, &ctx.consolePanelVisible) &&
+                ctx.consolePanelVisible)
+                ctx.state.consoleFocusRequest = true;
             ImGui::MenuItem(LocalizedLabel("panel.inspector", ICON_LC_INFO "  ").c_str(), nullptr, &ctx.inspectorPanelVisible);
             if (ImGui::MenuItem(LocalizedLabel("panel.scene", ICON_LC_GLOBE "  ").c_str(), nullptr, &ctx.sceneSettingsPanelVisible) &&
                 ctx.sceneSettingsPanelVisible)
@@ -3941,22 +3948,16 @@ void DrawFileMenuBar(EditorFrameContext& ctx)
             ImGui::MenuItem(LocalizedLabel("menu.particle_editor", ICON_LC_SPARKLES "  ").c_str(), nullptr, &ctx.state.particleWindowOpen);
             DrawExtensionWindows(windows, EditorWindowMenu::Editors);
             ImGui::Separator();
-            DrawExtensionWindows(windows, EditorWindowMenu::Tools);
             ImGui::MenuItem(LocalizedLabel("assistant.title", ICON_LC_SPARKLES "  ").c_str(), nullptr, &ctx.state.showAssistant);
+            DrawExtensionWindows(windows, EditorWindowMenu::Tools);
             DrawExtensionCommands(true);
             ImGui::EndMenu();
         }
 
         if (ImGui::BeginMenu(LocalizedLabel("menu.debugging").c_str()))
         {
-            if (ImGui::MenuItem(Translate("view.normal_return"), "F1", !ViewportDebugViewActive(ctx.state)))
-                SelectViewportMode(ctx, 0u, 0u, 0u);
-            ImGui::Separator();
-            // Opening the console also selects its tab (it shares the dock with Assets).
-            if (ImGui::MenuItem(LocalizedLabel("assets.console", ICON_LC_TERMINAL "  ").c_str(), nullptr, &ctx.consolePanelVisible) &&
-                ctx.consolePanelVisible)
-                ctx.state.consoleFocusRequest = true;
             ImGui::MenuItem(LocalizedLabel("profiler.title", ICON_LC_ACTIVITY "  ").c_str(), nullptr, &ctx.state.showProfiler);
+            DrawFpsMenu(ctx);
             DrawExtensionWindows(ExtensionWindows(ctx.state), EditorWindowMenu::Debugging);
             DrawViewportDiagnostics(ctx);
             ImGui::EndMenu();
@@ -3975,6 +3976,7 @@ void DrawFileMenuBar(EditorFrameContext& ctx)
             ImGui::Separator();
             ImGui::TextUnformatted(Translate("menu.camera_keys"));
             ImGui::TextUnformatted(Translate("menu.snap_key"));
+            ImGui::TextUnformatted(Translate("menu.surface_key"));
             ImGui::EndMenu();
         }
 

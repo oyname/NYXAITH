@@ -3342,6 +3342,17 @@ static void TestAssetFolderImport(test::TestContext& ctx)
     ImportExternalFilesToAssetBrowser(editor, browser, {source});
     CHECK(ctx, fs::is_regular_file(assets / "Car v1.2 (2)" / "textures/paint.png"));
 
+    // Scripts: header and source; one that is already there is not copied a second time.
+    const auto header = root / "outside" / "Walk.hpp", code = root / "outside" / "Walk.cpp";
+    std::ofstream(header) << "new";
+    std::ofstream(code) << "new";
+    ImportExternalFilesToAssetBrowser(editor, browser, {header, code});
+    CHECK(ctx, fs::is_regular_file(assets / "Walk.hpp") && fs::is_regular_file(assets / "Walk.cpp"));
+    std::ofstream(assets / "Walk.cpp") << "changed here";
+    ImportExternalFilesToAssetBrowser(editor, browser, {header, code});
+    CHECK_EQ(ctx, ReadWholeFile(assets / "Walk.cpp"), std::string("changed here"));
+    CHECK(ctx, !fs::exists(assets / "Walk (2).cpp") && !fs::exists(assets / "Walk (2).hpp"));
+
     // Dropping a folder that contains the open folder must end.
     ImportExternalFilesToAssetBrowser(editor, browser, {root});
     CHECK(ctx, fs::is_regular_file(assets / root.filename() / "outside" / "Car v1.2" / "car.gltf"));
@@ -3378,7 +3389,7 @@ static void TestAssetDropRespectsCoveringWindow(test::TestContext& ctx)
     int cover = Alone;
     bool drag = false;
     int coverDrops = 0;
-    const char* file = "missing.glb";
+    std::string type = "KROM_MOVE_FILE", file = "missing.glb";
     const auto frame = [&] {
         editor.renderViewX = editor.sceneViewX;
         editor.renderViewY = editor.sceneViewY;
@@ -3387,7 +3398,7 @@ static void TestAssetDropRespectsCoveringWindow(test::TestContext& ctx)
         ImGui::NewFrame();
         if (drag && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceExtern | ImGuiDragDropFlags_SourceNoPreviewTooltip))
         {
-            ImGui::SetDragDropPayload("KROM_MOVE_FILE", file, std::strlen(file) + 1u);
+            ImGui::SetDragDropPayload(type.c_str(), file.c_str(), file.size() + 1u);
             ImGui::EndDragDropSource();
         }
         if (cover != Alone)
@@ -3425,6 +3436,56 @@ static void TestAssetDropRespectsCoveringWindow(test::TestContext& ctx)
         const auto* window = ImGui::FindWindowByName("##ViewportAssetDropTarget");
         return window && window->Active;
     };
+    // One drag makes one object, also when it crosses many cells, and it stands on the grid.
+    type = "KROM_ASSET_PREFAB";
+    const auto prefabPath = std::filesystem::absolute("out/drop-grid.prefab");
+    {
+        using namespace engine::addons::prefab;
+        PrefabAsset prefab;
+        prefab.name = "Dropped";
+        PrefabEntityRecord record;
+        record.name = "Dropped";
+        prefab.records.push_back(record);
+        CHECK(ctx, SavePrefabToFile(prefab, prefabPath));
+    }
+    file = PathToUtf8(prefabPath);
+    for (int i = 0; i < 4; ++i)
+        frame();
+    for (const bool free : {false, true})
+    {
+        const auto before = world.EntityCount();
+        io.AddKeyEvent(ImGuiMod_Ctrl, free);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        drag = true;
+        for (int i = 0; i < 12; ++i)
+        {
+            io.AddMousePosEvent(editor.sceneViewX + editor.sceneViewWidth * (0.3f + 0.0313f * static_cast<float>(i)),
+                                editor.sceneViewY + editor.sceneViewHeight * 0.77f);
+            frame();
+        }
+        CHECK(ctx, sceneArea());
+        CHECK_EQ(ctx, world.EntityCount(), before);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        frame();
+        drag = false;
+        for (int i = 0; i < 4; ++i)
+            frame();
+        CHECK_EQ(ctx, world.EntityCount(), before + 1u);
+        const auto* transform = world.Get<TransformComponent>(state.selectedEntity);
+        CHECK(ctx, transform != nullptr);
+        if (transform)
+        {
+            const float step = state.snap.moveStep;
+            const auto off = [&](float value) { return std::abs(value - std::round(value / step) * step); };
+            CHECK_EQ(ctx, off(transform->localPosition.x) < 1e-3f && off(transform->localPosition.z) < 1e-3f, !free);
+        }
+        CHECK(ctx, UndoEditorHistory(editor));
+        CHECK_EQ(ctx, world.EntityCount(), before);
+    }
+    io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    type = "KROM_MOVE_FILE";
+    file = "missing.glb";
+
     for (int mode : {Alone, Floating, Tabbed})
     {
         cover = mode;
@@ -3543,6 +3604,7 @@ static void TestBodyShapeVisibility(test::TestContext& ctx)
     engine::renderer::addons::editor::detail::BodyShapes none;
     engine::renderer::addons::editor::detail::CollectBodyShapes(world, body, none);
     CHECK(ctx, !none.any && !none.shown && none.targets.empty());
+    CHECK(ctx, !ColliderComponent{}.showInEditor);   // new shapes start hidden
 
     world.Add<ColliderComponent>(part).showInEditor = false;
     world.Add<ColliderComponent>(other).showInEditor = true;
@@ -6086,6 +6148,7 @@ static void TestInspectorRevealsScriptAsset(test::TestContext& ctx)
     auto editor = CreateEditorContext(world, materials, registry, state);
     editor.currentProjectRoot = PathToUtf8(root);
     AssetBrowserState browser;
+    browser.sortLoaded = true;   // A-Z, whatever order the user of this machine has chosen
     state.assetBrowser = &browser;
     CHECK_EQ(ctx, FindCppScriptAssetPath(editor, "PlayerController"), source);
     CHECK_EQ(ctx, FindCppScriptAssetPath(editor, "InlineController"), scripts / "Inline.h");
@@ -7385,6 +7448,8 @@ static void TestViewportDragUndo(test::TestContext& ctx)
     surface.centerWorld = {5.f, 0.f, 0.f};
     surface.extentsWorld = {1.f, 1.f, 1.f};
     ClearEditorHistory(state);
+    state.snapAxisEntity = entity;
+    state.snapAxis = 0;
     io.AddKeyEvent(ImGuiKey_G, true);
     frame();
     io.AddKeyEvent(ImGuiKey_G, false);
@@ -7399,6 +7464,91 @@ static void TestViewportDragUndo(test::TestContext& ctx)
     ClearEditorHistory(state);
     ImGui::DestroyContext(gui);
     ImGui::SetCurrentContext(previous);
+}
+
+// Key G: to the nearest object along x, y or z, measured on the triangles.
+static void TestSurfaceSnap(test::TestContext& ctx)
+{
+    auto meta = CreateEditorCommandsRegistry();
+    RegisterMeshRendererComponents(meta);
+    World world(meta);
+    MaterialSystem materials;
+    assets::AssetRegistry registry;
+    EditorState state;
+    auto editor = CreateEditorContext(world, materials, registry, state);
+    TransformSystem transforms;
+    const auto mesh = [&](const char* name, std::vector<float> positions, std::vector<uint32_t> indices) {
+        auto asset = std::make_unique<assets::MeshAsset>();
+        asset->state = assets::AssetState::Loaded;
+        asset->submeshes.resize(1);
+        asset->submeshes[0].positions = std::move(positions);
+        asset->submeshes[0].indices = std::move(indices);
+        return registry.GetOrAddMesh(name, std::move(asset));
+    };
+    const auto cube = mesh("snap-cube", {-1,-1,-1, 1,-1,-1, -1,1,-1, 1,1,-1, -1,-1,1, 1,-1,1, -1,1,1, 1,1,1},
+        {0,1,3, 0,3,2, 4,5,7, 4,7,6, 0,1,5, 0,5,4, 2,3,7, 2,7,6, 0,2,6, 0,6,4, 1,3,7, 1,7,5});
+    // A hillside from y = 0 at x = -50 to y = 50 at x = 50: its box reaches far above the cube.
+    const auto hill = mesh("snap-hill", {-50,0,-50, 50,50,-50, 50,50,50, -50,0,50}, {0,1,2, 0,2,3});
+    const auto add = [&](const char* name, MeshHandle handle, const math::Vec3& position, float extent) {
+        const EntityID entity = CreateEmptyEntity(editor, name);
+        world.Get<TransformComponent>(entity)->localPosition = position;
+        if (handle.IsValid())
+        {
+            world.Add<MeshComponent>(entity).mesh = handle;
+            auto& bounds = world.Add<BoundsComponent>(entity);
+            bounds.centerWorld = position;
+            bounds.extentsWorld = {extent, extent, extent};
+            bounds.boundingSphere = extent * 2.f;
+        }
+        return entity;
+    };
+    const auto snap = [&](EntityID entity, int axis) {
+        world.View<TransformComponent>([](EntityID, TransformComponent& t) { t.dirty = true; ++t.localVersion; });
+        transforms.Update(world);
+        world.View<BoundsComponent, WorldTransformComponent>([](EntityID, BoundsComponent& b, WorldTransformComponent& t) { b.centerWorld = t.position; });
+        ClearMultiSelection(editor);
+        state.selectedEntity = state.snapAxisEntity = entity;
+        state.snapAxis = axis;
+        engine::renderer::addons::editor::detail::SnapEntityToSurface(editor);
+        return world.Get<TransformComponent>(entity)->localPosition;
+    };
+    const auto near = [](float a, float b) { return std::abs(a - b) < 0.02f; };
+
+    add("Hill", hill, {}, 50.f);
+    // The uphill edge of the cube (x = 1) rests on y = 25.5.
+    const EntityID box = add("Box", cube, {0.f, 40.f, 0.f}, 1.f);
+    CHECK(ctx, near(snap(box, -1).y, 26.5f));
+    CHECK(ctx, CanUndoEditorHistory(state) && UndoEditorHistory(editor));
+    CHECK_EQ(ctx, world.Get<TransformComponent>(box)->localPosition.y, 40.f);
+    // Stuck in the ground: it comes up.
+    world.Get<TransformComponent>(box)->localPosition.y = 26.f;
+    CHECK(ctx, near(snap(box, 1).y, 26.5f));
+
+    // Nearest first; once it touches, G goes to the other side.
+    add("Ceiling", cube, {0.f, 40.f, 0.f}, 1.f);
+    world.Get<TransformComponent>(box)->localPosition.y = 36.f;
+    CHECK(ctx, near(snap(box, 1).y, 38.f));
+    CHECK(ctx, near(snap(box, 1).y, 26.5f));
+    CHECK(ctx, near(snap(box, 1).y, 38.f));
+
+    // Sideways along x and z, without moving on the other axes.
+    world.Get<TransformComponent>(box)->localPosition = {0.f, 80.f, 0.f};
+    add("Right", cube, {6.f, 80.f, 0.f}, 1.f);
+    add("Back", cube, {0.f, 80.f, -7.f}, 1.f);
+    auto at = snap(box, 0);
+    CHECK(ctx, near(at.x, 4.f) && at.y == 80.f && at.z == 0.f);
+    world.Get<TransformComponent>(box)->localPosition.x = 0.f;
+    at = snap(box, 2);
+    CHECK(ctx, near(at.z, -5.f) && at.y == 80.f && at.x == 0.f);
+
+    // A model whose top object has no mesh moves with its parts, and a light lands on its position.
+    const EntityID model = add("Model", {}, {20.f, 60.f, 0.f}, 0.f);
+    const EntityID part = add("Part", cube, {0.f, 3.f, 0.f}, 1.f);
+    CHECK(ctx, ReparentEntity(editor, part, model));
+    world.Get<TransformComponent>(part)->localPosition = {0.f, 3.f, 0.f};
+    CHECK(ctx, near(snap(model, -1).y, 33.5f));
+    const EntityID light = add("Light", {}, {-20.f, 60.f, 0.f}, 0.f);
+    CHECK(ctx, near(snap(light, -1).y, 15.f));
 }
 
 static void TestDeleteSelectionShortcut(test::TestContext& ctx)
@@ -8388,6 +8538,7 @@ int RunEditorCommandTests()
     suite.Add("Inspector removes a script", TestInspectorRemovesScript);
     suite.Add("Particle models are added once per file", TestAddParticleModelFiles);
     suite.Add("Camera deletion requires confirmation", TestInspectorCameraDeleteConfirmation);
+    suite.Add("Key G snaps to the nearest surface along an axis", TestSurfaceSnap);
     suite.Add("Delete shortcut removes the whole selection in one undo step", TestDeleteSelectionShortcut);
     suite.Add("Component fields are set in one undo step (MCP entity_set)", TestSetComponentFields);
     suite.Add("Components are added and removed like the inspector menu (MCP)", TestAddRemoveEditorComponents);
