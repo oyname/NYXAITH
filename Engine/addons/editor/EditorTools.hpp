@@ -7,6 +7,7 @@
 // registrations over here; this part only knows the interfaces.
 // =============================================================================
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,10 @@ void UnloadEditorTools(EditorFrameContext* ctx);
 
 // For tests and remote control: runs a command or toggles a window by its menu path.
 bool RunEditorTool(EditorFrameContext& ctx, const std::string& path);
+// A tool is one source file in Assets/Editor ("TerrainEditor.cpp"). Switched off, it is not in
+// the menus and does nothing; the file stays. New tools are off. Saved in editor/tools.json of the project.
+void SetEditorToolEnabled(EditorFrameContext& ctx, const std::string& file, bool enabled);
+[[nodiscard]] std::set<std::string> EditorToolFiles();
 [[nodiscard]] std::vector<std::string> EditorToolPaths();
 [[nodiscard]] bool IsEditorToolOpen(const std::string& path);
 

@@ -11,6 +11,7 @@
 #include "addons/editor/EditorAssetBrowser.hpp"
 #include "addons/editor/EditorCommands.hpp"
 #include "addons/editor/EditorExtension.hpp"
+#include "addons/editor/EditorIcons.hpp"
 #include "addons/editor/EditorLocalization.hpp"
 #include "addons/editor/EditorMaterialLibrary.hpp"
 #include "addons/editor/EditorScriptAssets.hpp"
@@ -53,6 +54,7 @@ using Snapshot = std::shared_ptr<const api::Mesh>;
 
 struct WindowEntry
 {
+    std::string file;       // relative to Assets/Editor
     std::string path;
     std::string title;      // last part of the path
     api::Window* (*create)() = nullptr;
@@ -64,12 +66,14 @@ struct WindowEntry
 
 struct InspectorEntry
 {
+    std::string file;
     std::string title;
     std::unique_ptr<api::Inspector> inspector;
 };
 
 struct CommandEntry
 {
+    std::string file;
     std::string path;
     void (*run)(api::IEditor&) = nullptr;
 };
@@ -88,6 +92,10 @@ struct State
     std::string settingsRoot;
     std::map<std::string, std::string> values;
     std::set<std::string> openPaths;
+    std::set<std::string> enabledFiles;      // switched on in Manage Tools
+    bool enabledSaved = false;               // false: tools.json is from before the switch
+    bool manageOpen = false;
+    std::string manageSearch;
     bool settingsDirty = false;
     // Last saved state of each mesh a tool has touched, for undo.
     std::map<std::string, Snapshot> meshes;
@@ -159,6 +167,8 @@ void LoadSettings(const EditorFrameContext& ctx)
     s.settingsRoot = ctx.currentProjectRoot;
     s.values.clear();
     s.openPaths.clear();
+    s.enabledSaved = false;
+    s.enabledFiles = {"TerrainEditor.cpp"};   // new tools are off, so the menu stays short
     s.settingsDirty = false;
     std::string text, error;
     if (s.settingsRoot.empty() || !ReadFile(PathFromUtf8(s.settingsRoot) / "editor" / "tools.json", text))
@@ -169,6 +179,13 @@ void LoadSettings(const EditorFrameContext& ctx)
     if (const auto* open = root.Get("open"); open && open->IsArray())
         for (const auto& item : open->arrayVal)
             s.openPaths.insert(item.AsString());
+    if (const auto* enabled = root.Get("enabled"); enabled && enabled->IsArray())
+    {
+        s.enabledSaved = true;
+        s.enabledFiles.clear();
+        for (const auto& item : enabled->arrayVal)
+            s.enabledFiles.insert(item.AsString());
+    }
     if (const auto* values = root.Get("values"); values && values->IsObject())
         for (const auto& [key, value] : values->objectVal)
             s.values[key] = value.AsString();
@@ -186,6 +203,10 @@ void SaveSettings()
     for (const auto& path : s.openPaths)
         json.WriteString("", path);
     json.EndArray();
+    json.BeginArray("enabled");
+    for (const auto& file : s.enabledFiles)
+        json.WriteString("", file);
+    json.EndArray();
     json.BeginObject("values");
     for (const auto& [key, value] : s.values)
         json.WriteString(key, value);
@@ -193,6 +214,16 @@ void SaveSettings()
     json.EndObject();
     if (!WriteFile(PathFromUtf8(s.settingsRoot) / "editor" / "tools.json", json.GetString()))
         Debug::LogWarning("EditorTools.cpp: editor/tools.json could not be written");
+}
+
+// "Sub/Tool.cpp" for <project>/Assets/Editor/Sub/Tool.cpp.
+std::string ToolFile(const char* source)
+{
+    std::string file = source ? source : "";
+    std::replace(file.begin(), file.end(), '\\', '/');
+    const std::string folder = "/Assets/Editor/";
+    const size_t at = file.rfind(folder);
+    return at == std::string::npos ? LastPart(file) : file.substr(at + folder.size());
 }
 
 std::vector<std::string> SplitExtensions(const std::string& list)
@@ -982,14 +1013,18 @@ public:
         };
         const size_t before = commands.size();
         for (const auto& window : s.windows)
-            commands.push_back({place(window.path), queue(window.path), window.open});
+            if (s.enabledFiles.contains(window.file))
+                commands.push_back({place(window.path), queue(window.path), window.open});
         for (const auto& command : s.commands)
-            commands.push_back({place(command.path), queue(command.path), false});
+            if (s.enabledFiles.contains(command.file))
+                commands.push_back({place(command.path), queue(command.path), false});
         if (!s.actions.create)
             return;
         const bool separator = std::any_of(commands.begin() + static_cast<std::ptrdiff_t>(before), commands.end(),
                                            [&](const auto& command) { return command.path.starts_with(group); });
-        commands.push_back({group + Translate("editor_tools.new"), [&s] { s.actions.create("NewTool"); }, false, separator});
+        commands.push_back({group + Translate("editor_tools.manage"), [&s] { s.manageOpen = true; }, false, separator});
+        // The list opens with it: a new tool is switched on there.
+        commands.push_back({group + Translate("editor_tools.new"), [&s] { s.manageOpen = true; s.actions.create("NewTool"); }, false});
         commands.push_back({group + Translate("editor_tools.rebuild"), s.actions.rebuild, false});
     }
 
@@ -1026,6 +1061,8 @@ public:
             if (!open || !ok)
                 CloseWindow(ctx, entry, false);
         }
+        if (s.manageOpen)
+            DrawManageWindow(ctx);
         if (!ImGui::IsAnyItemActive())
             SaveSettings();
     }
@@ -1068,6 +1105,11 @@ public:
         auto& inspectors = Get().inspectors;
         for (auto it = inspectors.begin(); it != inspectors.end();)
         {
+            if (!Get().enabledFiles.contains(it->file))
+            {
+                ++it;
+                continue;
+            }
             const bool ok = Guarded(ctx, it->title, [&] {
                 if (!it->inspector->Shows(editor, entity) ||
                     !EditorComponentHeader((it->title + "###toolsection:" + it->title).c_str(), nullptr, 0xffffffffu))
@@ -1090,6 +1132,50 @@ public:
             if (!ctx.world.IsAlive(entity))
                 return;
         }
+    }
+
+private:
+    // The scripts of Assets/Editor with a check mark that switches each on and off.
+    static void DrawManageWindow(EditorFrameContext& ctx)
+    {
+        State& s = Get();
+        ImGui::SetNextWindowSize(ImVec2(360.f, 420.f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+        if (ImGui::Begin((std::string(Translate("editor_tools.manage_title")) + "###manage_tools").c_str(), &s.manageOpen))
+        {
+            const auto tools = EditorToolFiles();
+            const auto lower = [](std::string text) {
+                std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                return text;
+            };
+            char search[128]{};
+            s.manageSearch.copy(search, sizeof(search) - 1u);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::InputTextWithHint("##search", (std::string(ICON_LC_SEARCH "  ") + Translate("settings.search")).c_str(), search, sizeof(search)))
+                s.manageSearch = search;
+            ImGui::Spacing();
+            if (ImGui::BeginChild("##tools"))
+            {
+                if (tools.empty())
+                    ImGui::TextWrapped("%s", Translate("editor_tools.manage_empty"));
+                const std::string wanted = lower(s.manageSearch);
+                for (const auto& file : tools)
+                {
+                    // Named after its window, a script without one after its file.
+                    const auto window = std::find_if(s.windows.begin(), s.windows.end(), [&](const auto& entry) { return entry.file == file; });
+                    const std::string name = window != s.windows.end() ? window->title : PathToUtf8(PathFromUtf8(file).stem());
+                    if (lower(name + " " + file).find(wanted) == std::string::npos)
+                        continue;
+                    bool enabled = s.enabledFiles.contains(file);
+                    if (ImGui::Checkbox((name + "###manage:" + file).c_str(), &enabled))
+                        SetEditorToolEnabled(ctx, file, enabled);
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("%s", file.c_str());
+                }
+            }
+            ImGui::EndChild();
+        }
+        ImGui::End();
     }
 };
 
@@ -1116,18 +1202,19 @@ void LoadEditorTools(EditorFrameContext& ctx, const api::Registration* first)
     for (const auto* entry = first; entry; entry = entry->next)
     {
         const std::string path = entry->path ? entry->path : "";
+        const std::string file = ToolFile(entry->file);
         if (path.empty())
         {
             Debug::LogError("[Editor tool] an entry without a name was left out");
             continue;
         }
         if (entry->window)
-            s.windows.push_back({path, LastPart(path), entry->window, nullptr, false, false, 0u});
+            s.windows.push_back({file, path, LastPart(path), entry->window, nullptr, false, false, 0u});
         else if (entry->command)
-            s.commands.push_back({path, entry->command});
+            s.commands.push_back({file, path, entry->command});
         else if (entry->inspector)
             (void)Guarded(ctx, path, [&] {
-                s.inspectors.push_back({path, std::unique_ptr<api::Inspector>(entry->inspector())});
+                s.inspectors.push_back({file, path, std::unique_ptr<api::Inspector>(entry->inspector())});
             });
     }
     // Static initialisation order is not fixed between files; the menu order is.
@@ -1135,8 +1222,13 @@ void LoadEditorTools(EditorFrameContext& ctx, const api::Registration* first)
     std::sort(s.windows.begin(), s.windows.end(), byPath);
     std::sort(s.commands.begin(), s.commands.end(), byPath);
     std::sort(s.inspectors.begin(), s.inspectors.end(), [](const auto& a, const auto& b) { return a.title < b.title; });
+    // A window that was open in a project from before the switch stays in use.
+    if (!s.enabledSaved)
+        for (const auto& entry : s.windows)
+            if (s.openPaths.contains(entry.path))
+                s.enabledFiles.insert(entry.file);
     for (auto& entry : s.windows)
-        if (s.openPaths.contains(entry.path))
+        if (s.openPaths.contains(entry.path) && s.enabledFiles.contains(entry.file))
         {
             OpenWindow(ctx, entry);
             entry.focus = false;
@@ -1171,7 +1263,7 @@ bool RunEditorTool(EditorFrameContext& ctx, const std::string& path)
 {
     State& s = Get();
     for (auto& entry : s.windows)
-        if (entry.path == path)
+        if (entry.path == path && s.enabledFiles.contains(entry.file))
         {
             if (entry.open)
                 CloseWindow(ctx, entry, false);
@@ -1180,7 +1272,7 @@ bool RunEditorTool(EditorFrameContext& ctx, const std::string& path)
             return true;
         }
     for (const auto& command : s.commands)
-        if (command.path == path)
+        if (command.path == path && s.enabledFiles.contains(command.file))
         {
             EditorApi editor(ctx);
             const bool ok = Guarded(ctx, LastPart(path), [&] { command.run(editor); });
@@ -1190,12 +1282,33 @@ bool RunEditorTool(EditorFrameContext& ctx, const std::string& path)
     return false;
 }
 
+void SetEditorToolEnabled(EditorFrameContext& ctx, const std::string& file, bool enabled)
+{
+    State& s = Get();
+    if (enabled ? !s.enabledFiles.insert(file).second : s.enabledFiles.erase(file) == 0u)
+        return;
+    s.settingsDirty = true;
+    if (!enabled)
+        for (auto& entry : s.windows)
+            if (entry.file == file && entry.open)
+                CloseWindow(ctx, entry, false);
+}
+
 std::vector<std::string> EditorToolPaths()
 {
     std::vector<std::string> paths;
     for (const auto& entry : Get().windows) paths.push_back(entry.path);
     for (const auto& entry : Get().commands) paths.push_back(entry.path);
     return paths;
+}
+
+std::set<std::string> EditorToolFiles()
+{
+    std::set<std::string> files;
+    for (const auto& entry : Get().windows) files.insert(entry.file);
+    for (const auto& entry : Get().commands) files.insert(entry.file);
+    for (const auto& entry : Get().inspectors) files.insert(entry.file);
+    return files;
 }
 
 bool IsEditorToolOpen(const std::string& path)
@@ -1213,7 +1326,9 @@ void RegisterEditorTools(EditorToolActions) {}
 void LoadEditorTools(EditorFrameContext&, const Nyx::Editor::Registration*) {}
 void UnloadEditorTools(EditorFrameContext*) {}
 bool RunEditorTool(EditorFrameContext&, const std::string&) { return false; }
+void SetEditorToolEnabled(EditorFrameContext&, const std::string&, bool) {}
 std::vector<std::string> EditorToolPaths() { return {}; }
+std::set<std::string> EditorToolFiles() { return {}; }
 bool IsEditorToolOpen(const std::string&) { return false; }
 } // namespace engine::renderer::addons::editor
 
