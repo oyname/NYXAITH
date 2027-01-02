@@ -116,6 +116,12 @@ void TestEditorTools(test::TestContext& ctx)
     CHECK(ctx, module.Load(FixtureLibrary(), root, [] {}, error) == nullptr && !module.IsLoaded());
     load();
     const auto paths = EditorToolPaths();
+    // Only the terrain editor is on at first.
+    CHECK(ctx, !RunEditorTool(editor, "Fixture/Build") && !RunEditorTool(editor, "Tools/MyTool"));
+    CHECK(ctx, RunEditorTool(editor, "Tools/Terrain Editor") && RunEditorTool(editor, "Tools/Terrain Editor"));
+    CHECK_EQ(ctx, EditorToolFiles().size(), size_t(3));   // one per source file
+    for (const auto& file : EditorToolFiles())
+        SetEditorToolEnabled(editor, file, true);
     for (const char* path : {"Fixture/Window", "Fixture/Build", "Tools/Terrain Editor", "Tools/MyTool"})
         CHECK(ctx, std::find(paths.begin(), paths.end(), path) != paths.end());
 
@@ -189,6 +195,26 @@ void TestEditorTools(test::TestContext& ctx)
     frame();
     for (const char* path : {"Tools/Terrain Editor", "Tools/MyTool"})
         CHECK(ctx, IsEditorToolOpen(path));
+
+    // Switched off: closed, out of the menu and not to be run, also after a reload.
+    {
+        const std::string terrain = "Tools/Terrain Editor";
+        const auto inMenu = [&] {
+            std::vector<EditorMenuCommand> commands;
+            for (const auto& extension : EditorExtensions())
+                extension->AppendMenuCommands(commands);
+            return std::any_of(commands.begin(), commands.end(), [](const auto& command) { return command.path.ends_with("/Terrain Editor"); });
+        };
+        SetEditorToolEnabled(editor, "TerrainEditor.cpp", false);
+        CHECK(ctx, !IsEditorToolOpen(terrain) && !inMenu() && !RunEditorTool(editor, terrain));
+        CHECK(ctx, IsEditorToolOpen("Tools/MyTool"));
+        CHECK(ctx, setting("\"enabled\""));
+        load();
+        CHECK(ctx, !IsEditorToolOpen(terrain) && !inMenu() && IsEditorToolOpen("Tools/MyTool"));
+        SetEditorToolEnabled(editor, "TerrainEditor.cpp", true);
+        CHECK(ctx, inMenu() && RunEditorTool(editor, terrain) && IsEditorToolOpen(terrain));
+        frame();
+    }
 
     UnloadEditorTools(&editor);
     module.Unload();

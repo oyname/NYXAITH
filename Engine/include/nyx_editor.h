@@ -44,7 +44,7 @@ using Entity = engine::EntityID;
 
 // Grows with every change of the interfaces below; the editor loads only modules
 // that were built with its own version.
-inline constexpr uint32_t ApiVersion = 1u;
+inline constexpr uint32_t ApiVersion = 2u;
 
 struct Ray
 {
@@ -250,6 +250,7 @@ struct Registration
     Inspector* (*inspector)() = nullptr;
     void (*command)(IEditor&) = nullptr;
     const Registration* next = nullptr;
+    const char* file = "";   // the source file: Manage Tools switches a file on and off
 };
 
 inline const Registration*& Registrations()
@@ -276,10 +277,10 @@ struct Registrar
 #define NYX_EDITOR_JOIN(a, b) NYX_EDITOR_JOIN2(a, b)
 #define NYX_EDITOR_WINDOW(Class, menuPath) \
     static ::Nyx::Editor::Registrar NYX_EDITOR_JOIN(nyxEditorEntry, __LINE__){::Nyx::Editor::Registration{ \
-        menuPath, []() -> ::Nyx::Editor::Window* { return new Class(); }, nullptr, nullptr, nullptr}};
+        menuPath, []() -> ::Nyx::Editor::Window* { return new Class(); }, nullptr, nullptr, nullptr, __FILE__}};
 #define NYX_EDITOR_INSPECTOR(Class, title) \
     static ::Nyx::Editor::Registrar NYX_EDITOR_JOIN(nyxEditorEntry, __LINE__){::Nyx::Editor::Registration{ \
-        title, nullptr, []() -> ::Nyx::Editor::Inspector* { return new Class(); }, nullptr, nullptr}};
+        title, nullptr, []() -> ::Nyx::Editor::Inspector* { return new Class(); }, nullptr, nullptr, __FILE__}};
 #define NYX_EDITOR_COMMAND(function, menuPath) \
     static ::Nyx::Editor::Registrar NYX_EDITOR_JOIN(nyxEditorEntry, __LINE__){::Nyx::Editor::Registration{ \
-        menuPath, nullptr, nullptr, &function, nullptr}};
+        menuPath, nullptr, nullptr, &function, nullptr, __FILE__}};

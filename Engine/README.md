@@ -19,10 +19,10 @@ Select the interface language in the launcher or under **Edit → Editor Setting
 A project can extend the editor with its own windows, menus and inspector sections, for example a terrain editor. The editor itself is not rebuilt.
 
 1. Choose **Tools → Project Tools → New Tool (C++)**. The editor creates `Assets/Editor/MyTool.cpp`.
-2. Open it with **Tools → Project Tools → MyTool**.
+2. Switch it on in the **Manage Tools** window and open it with **Tools → Project Tools → MyTool**.
 3. Change the file and save it. The editor compiles and reloads the tools, open windows stay open. Compiler errors appear in the console and the previous version keeps running.
 
-Every new project contains the terrain editor in `Assets/Editor` and two scripts in `Assets/Scripts`: `WalkController` for a figure and `CarController` for a vehicle. Change these files as you like. All tools are under **Tools → Project Tools**; a check mark shows an open tool.
+Every new project contains the terrain editor in `Assets/Editor` and two scripts in `Assets/Scripts`: `WalkController` for a figure and `CarController` for a vehicle. Change these files as you like. All tools are under **Tools → Project Tools**; **Manage Tools…** there lists all of them and switches them on and off. Only tools that are on are in the menu, new ones start switched off.
 
 ```cpp
 #include "nyx_editor.h"
