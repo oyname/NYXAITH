@@ -58,6 +58,7 @@
 #define ICON_LC_MOVE            "\xEE\x84\xA5" // U+E125
 #define ICON_LC_MOVE_3D         "\xEE\x8B\xA5" // U+E2E5
 #define ICON_LC_PACKAGE         "\xEE\x84\xAD" // U+E12D
+#define ICON_LC_PUZZLE          "\xEE\x8A\x9C" // U+E29C
 #define ICON_LC_PALETTE         "\xEE\x87\x9D" // U+E1DD
 #define ICON_LC_PAUSE           "\xEE\x84\xB2" // U+E132
 #define ICON_LC_PERSON_STANDING "\xEE\x88\x9E" // U+E21E

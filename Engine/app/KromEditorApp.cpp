@@ -5191,6 +5191,22 @@ bool KromEditorApp::CreateEditorProject(const std::string& projectName,
         return false;
     }
 
+    // Every new project starts with the terrain editor and the scripts for walking and
+    // driving, as files the user can change.
+    {
+        const auto& paths = GetEnginePaths();
+        const auto templates = paths.sdk ? paths.projectTemplateDir.parent_path() : paths.engineSourceDir / "templates";
+        std::filesystem::create_directories(assetRoot / "Editor", ec);
+        for (const auto& [from, to] : {
+                 std::pair{"editor/TerrainEditor.cpp", "Editor/TerrainEditor.cpp"},
+                 std::pair{"scripts/WalkController.hpp", "Scripts/WalkController.hpp"},
+                 std::pair{"scripts/WalkController.cpp", "Scripts/WalkController.cpp"},
+                 std::pair{"scripts/CarController.hpp", "Scripts/CarController.hpp"},
+                 std::pair{"scripts/CarController.cpp", "Scripts/CarController.cpp"} })
+            if (!std::filesystem::copy_file(templates / from, assetRoot / to, ec))   // the project works without them
+                Debug::LogWarning("KromEditorApp: %s is missing in the new project: %s", to, ec.message().c_str());
+    }
+
     {
         std::ofstream out(projectFilePath, std::ios::binary | std::ios::trunc);
         if (!out)
@@ -7243,8 +7259,13 @@ void KromEditorApp::PollEditorTools(float deltaSeconds)
         if (!CheckScriptEngineLibraries(error)) { ReportScriptBuildError(error); return; }
         const auto& paths = GetEnginePaths();
         const auto buildDir = paths.sdk ? m_lastRuntimeBuildDir : paths.engineBuildDir;
-        if (!rebuild && !buildDir.empty() &&
-            !EditorToolModule::NeedsBuild(m_projectRoot, EditorToolModule::LibraryPath(buildDir, m_projectRuntimeTarget)))
+        const auto library = EditorToolModule::LibraryPath(buildDir, m_projectRuntimeTarget);
+        // An editor update can change the interface; tools built before it are refused.
+        std::error_code headerError, libraryError;
+        const auto headerTime = std::filesystem::last_write_time(paths.engineSourceDir / "include/nyx_editor.h", headerError);
+        const auto libraryTime = std::filesystem::last_write_time(library, libraryError);
+        const bool outdated = !headerError && !libraryError && headerTime > libraryTime;
+        if (!rebuild && !outdated && !buildDir.empty() && !EditorToolModule::NeedsBuild(m_projectRoot, library))
         {
             LoadEditorToolModule();
             return;
@@ -7299,30 +7320,6 @@ void KromEditorApp::CreateEditorTool(const std::string& templateName)
     if (m_projectRoot.empty()) { ReportScriptBuildError(Translate("project.no_project")); return; }
     namespace fs = std::filesystem;
     const auto& paths = GetEnginePaths();
-    if (templateName.starts_with("scripts/"))
-    {
-        // A game script (header and source) into Assets/Scripts, never over an existing one.
-        const fs::path from = paths.sdk ? paths.projectTemplateDir.parent_path() : paths.engineSourceDir / "templates";
-        const std::string name = templateName.substr(8u);
-        const fs::path to = m_projectRoot / "Assets" / "Scripts" / name;
-        std::error_code ec;
-        if (fs::exists(to / (name + ".hpp"), ec) || fs::exists(to / (name + ".cpp"), ec))
-            m_editorFrameCtx->lastFileMessage = Translate("editor_tools.script_exists") + name;
-        else
-        {
-            fs::create_directories(to, ec);
-            for (const char* extension : { ".hpp", ".cpp" })
-                if (!ec) fs::copy_file(from / "scripts" / (name + extension), to / (name + extension), ec);
-            if (ec)
-            {
-                ReportScriptBuildError(Translate("editor_tools.create_failed") + PathToUtf8(to));
-                return;
-            }
-            m_editorFrameCtx->lastFileMessage = Translate("editor_tools.script_created") + name;
-        }
-        (void)renderer::addons::editor::RevealEditorAsset(*m_editorFrameCtx, "Scripts/" + name + "/" + name + ".cpp");
-        return;
-    }
     const fs::path source = (paths.sdk ? paths.projectTemplateDir.parent_path() : paths.engineSourceDir / "templates") /
                             "editor" / (templateName + ".cpp");
     const fs::path directory = m_projectRoot / "Assets" / "Editor";
@@ -7528,7 +7525,7 @@ void KromEditorApp::ApplyProjectRenderSettings()
                               rendering.brdfMultiScatter, rendering.specularAntiAliasing,
                               rendering.brdfBurleyDiffuse };
     m_editorState.specularOcclusion = rendering.specularOcclusion;
-    // Culling: the view menu changes it until the next load, save or reset.
+    // Culling: the MCP tools change it until the next load, save or reset.
     m_editorState.gpuOcclusion = rendering.occlusionCulling;
     m_editorState.gpuMeshletCulling = rendering.meshletCulling;
     m_meshLodErrorPixels = rendering.automaticMeshLod ? kDefaultMeshLodPixels : 0.f;
@@ -8431,7 +8428,7 @@ bool KromEditorApp::SwitchEditorScene(const std::string& sceneName, bool additiv
         // vorherigen Szene würden sonst beim ersten Zugriff fälschlich übernommen.
         m_editorState.rotationEditInitialized = false;
         m_editorState.rotationEditEntity      = NULL_ENTITY;
-        m_editorState.snapLastPos             = {};
+        m_editorState.snapAxisEntity          = NULL_ENTITY;
 
         // 5. Auf neue (primäre) Szene wechseln und laden.
         m_currentSceneName = sceneName;

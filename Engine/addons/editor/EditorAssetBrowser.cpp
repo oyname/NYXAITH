@@ -1359,7 +1359,17 @@ EntityID SpawnModel(EditorFrameContext& ctx,
             ctx.state.selectedEntity = instance.root;
 
             if (worldPosition)
+            {
+                // Exactly on the grid point: an offset in the model's file only keeps its height.
+                if (auto* t = ctx.world.Get<TransformComponent>(instance.root))
+                {
+                    t->localPosition.x = worldPosition->x;
+                    t->localPosition.z = worldPosition->z;
+                    t->dirty = true;
+                    ++t->localVersion;
+                }
                 return instance.root;
+            }
 
             // Kombinierte AABB aller Meshes unter dem Root berechnen
             math::Vec3 combinedMin{ 1e30f,  1e30f,  1e30f};
@@ -1540,6 +1550,55 @@ bool IsViewportUnderMouse(const EditorFrameContext& ctx)
     return false;
 }
 
+// A dropped object lands on the grid of the snap settings (x and z) and keeps standing on
+// what is below it. Ctrl places it freely.
+math::Vec3 SnapAssetDropPosition(EditorFrameContext& ctx, const math::Vec3& position)
+{
+    const float step = ctx.state.snap.moveStep;
+    if (ctx.state.viewport2D || step <= 0.f || ImGui::GetIO().KeyCtrl)
+        return position;
+    math::Vec3 snapped{std::round(position.x / step) * step, position.y, std::round(position.z / step) * step};
+    // The ground at the grid point can be higher or lower than under the mouse.
+    const collision::Ray down{{snapped.x, position.y + step, snapped.z}, {0.f, -1.f, 0.f}};
+    collision::RaycastHit hit{};
+    if (mesh_renderer::MeshSceneQueries::RaycastTriangles(ctx.world, ctx.registry, down, step * 2.f, hit))
+        snapped.y = down.origin.y - hit.distance;
+    return snapped;
+}
+
+// The grid around the place where a dragged object will land, over the scene.
+static void DrawAssetDropGrid(const EditorFrameContext& ctx, const math::Vec3& target)
+{
+    const float step = ctx.state.snap.moveStep;
+    if (ctx.state.viewport2D || step <= 0.f || ImGui::GetIO().KeyCtrl)
+        return;
+    ImDrawList& drawList = *ImGui::GetWindowDrawList();
+    const math::Vec3 toCamera = ctx.state.editorCamera.position - target;
+    const int cells = static_cast<int>(std::clamp(toCamera.Length() * 0.6f / step, 6.f, 20.f));
+    const auto line = [&](float x0, float z0, float x1, float z1, const ImVec4& color, float thickness) {
+        math::Vec2 a{}, b{};
+        if (EditorWorldToScreen(ctx, {target.x + x0 * step, target.y, target.z + z0 * step}, a) &&
+            EditorWorldToScreen(ctx, {target.x + x1 * step, target.y, target.z + z1 * step}, b))
+            drawList.AddLine(ImVec2(a.x, a.y), ImVec2(b.x, b.y), ImGui::GetColorU32(color), thickness);
+    };
+    for (int i = -cells; i <= cells; ++i)
+        for (int j = -cells; j < cells; ++j)
+        {
+            const float u = static_cast<float>(i), v = static_cast<float>(j);
+            const float fade = 1.f - std::sqrt(u * u + (v + 0.5f) * (v + 0.5f)) / static_cast<float>(cells);
+            if (fade <= 0.f)
+                continue;
+            const ImVec4 color(1.f, 1.f, 1.f, 0.55f * fade);
+            line(u, v, u, v + 1.f, color, 1.f);
+            line(v, u, v + 1.f, u, color, 1.f);
+        }
+    const ImVec4 mark(1.f, 0.55f, 0.f, 1.f);   // orange as the selection
+    line(-0.5f, -0.5f, 0.5f, -0.5f, mark, 2.f);
+    line(0.5f, -0.5f, 0.5f, 0.5f, mark, 2.f);
+    line(0.5f, 0.5f, -0.5f, 0.5f, mark, 2.f);
+    line(-0.5f, 0.5f, -0.5f, -0.5f, mark, 2.f);
+}
+
 void DrawViewportAssetDropTarget(EditorFrameContext& ctx)
 {
     const ImGuiPayload* activePayload = ImGui::GetDragDropPayload();
@@ -1587,6 +1646,14 @@ void DrawViewportAssetDropTarget(EditorFrameContext& ctx)
     ImGui::Begin(kViewportDropWindow, nullptr, flags);
     ImGui::InvisibleButton("##ViewportAssetDropArea", renderSize);
 
+    math::Vec3 position{};
+    if (acceptsPrefab || acceptsExtension ||
+        (acceptsModel && IsSupportedModel(ResolveAssetPayloadPath(ctx, static_cast<const char*>(activePayload->Data)))))
+    {
+        position = SnapAssetDropPosition(ctx, AssetDropPosition(ctx, io.MousePos));
+        DrawAssetDropGrid(ctx, position);
+    }
+
     if (material && ImGui::BeginDragDropTarget())
     {
         const auto* payload = ImGui::AcceptDragDropPayload("KROM_ASSET_MATERIAL",
@@ -1632,7 +1699,6 @@ void DrawViewportAssetDropTarget(EditorFrameContext& ctx)
         {
             const auto* rawPath = static_cast<const char*>(payload->Data);
             const std::filesystem::path path = ResolveAssetPayloadPath(ctx, rawPath);
-            const math::Vec3 position = AssetDropPosition(ctx, io.MousePos);
             SpawnPrefab(ctx, path, &position);
         }
 
@@ -1641,7 +1707,6 @@ void DrawViewportAssetDropTarget(EditorFrameContext& ctx)
 
     if (const auto path = AcceptModelAssetDrop(ctx); !path.empty())
     {
-        const math::Vec3 position = AssetDropPosition(ctx, io.MousePos);
         SpawnModel(ctx, path, &position);
     }
 
@@ -1650,7 +1715,6 @@ void DrawViewportAssetDropTarget(EditorFrameContext& ctx)
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(activePayload->DataType))
         {
             const std::filesystem::path path = ResolveAssetPayloadPath(ctx, static_cast<const char*>(payload->Data));
-            const math::Vec3 position = AssetDropPosition(ctx, io.MousePos);
             for (const auto& extension : EditorExtensions())
                 if (extension->PlaceAsset(ctx, path, &position).IsValid())
                     break;
@@ -2440,6 +2504,29 @@ void LoadEditorIconsImpl(EditorFrameContext& ctx, AssetBrowserState& browser)
     };
 
     loadIcon(browser.icons.editorLogo,     {"editorlogo.png"});
+    // The visible part of the logo, so it can be centred whatever border the file has.
+    if (const auto logoPath = editorDir / "editorlogo.png"; browser.icons.editorLogo.imguiId)
+        if (const auto* logo = ctx.registry.textures.Get(ctx.assetPipeline->LoadTexture(PathToUtf8(logoPath)));
+            logo && logo->format == assets::TextureFormat::RGBA8_UNORM &&
+            logo->pixelData.size() >= static_cast<size_t>(logo->width) * logo->height * 4u)
+        {
+            uint32_t x0 = logo->width, y0 = logo->height, x1 = 0u, y1 = 0u;
+            for (uint32_t y = 0u; y < logo->height; ++y)
+                for (uint32_t x = 0u; x < logo->width; ++x)
+                    if (logo->pixelData[(static_cast<size_t>(y) * logo->width + x) * 4u + 3u] > 32u)
+                    {
+                        x0 = std::min(x0, x); x1 = std::max(x1, x + 1u);
+                        y0 = std::min(y0, y); y1 = std::max(y1, y + 1u);
+                    }
+            if (x1 > x0 && y1 > y0)
+            {
+                auto& icon = browser.icons.editorLogo;
+                icon.uvMin[0] = static_cast<float>(x0) / static_cast<float>(logo->width);
+                icon.uvMin[1] = static_cast<float>(y0) / static_cast<float>(logo->height);
+                icon.uvMax[0] = static_cast<float>(x1) / static_cast<float>(logo->width);
+                icon.uvMax[1] = static_cast<float>(y1) / static_cast<float>(logo->height);
+            }
+        }
     loadIcon(browser.icons.folder,         {"folder.png", "file.png"});
     loadIcon(browser.icons.scene,          {"scene.png"});
     loadIcon(browser.icons.cppSource,      {"cpp.png"});
@@ -4163,7 +4250,8 @@ void DrawAssetBrowser(EditorFrameContext& ctx, AssetBrowserState& browser)
 static bool IsImportableAsset(const std::filesystem::path& file)
 {
     return IsSupportedModel(file) || IsSupportedTexture(file) || IsSupportedMaterial(file) ||
-        IsSupportedShader(file) || IsSupportedAudio(file) || IsUiLayoutFile(file) || IsFontFile(file);
+        IsSupportedShader(file) || IsSupportedAudio(file) || IsUiLayoutFile(file) || IsFontFile(file) ||
+        IsSupportedCppScriptSource(file);
 }
 
 struct FolderImport
@@ -4279,6 +4367,14 @@ void ImportExternalFilesToAssetBrowser(EditorFrameContext& ctx,
         if (!IsImportableAsset(file))
         {
             ++skippedCount;
+            continue;
+        }
+
+        // A second copy under another name would define the same class twice and stop the build.
+        if (IsSupportedCppScriptSource(file) && std::filesystem::exists(targetDir / file.filename(), ec))
+        {
+            ++skippedCount;
+            engine::Debug::LogWarning("Asset import: '%s' is already in this folder", PathToUtf8(file.filename()).c_str());
             continue;
         }
 

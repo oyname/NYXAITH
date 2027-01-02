@@ -1,3 +1,4 @@
+#include "platform/NullPlatform.hpp"
 #include "TestFramework.hpp"
 #include "core/PathUtf8.hpp"
 #include "addons/mesh_renderer/MeshRendererComponents.hpp"
@@ -431,6 +432,31 @@ static void TestAssetPipelineLoadAndReload(test::TestContext& ctx)
 // Shader caches are built through the worker pool of the engine. Per shader the
 // result (artifact, asset state) has to be what the former implementation
 // produced, which started one std::async per pending shader.
+// A missing texture is read once, not at every request (a material in view asks each
+// frame), and loads as soon as the file is there.
+static void TestMissingTextureIsReadOnce(test::TestContext& ctx)
+{
+    struct CountingFilesystem final : platform::NullFilesystem
+    {
+        bool ReadText(const char* path, std::string& out) override
+        {
+            ++reads;
+            return NullFilesystem::ReadText(path, out);
+        }
+        int reads = 0;
+    } fs;
+    AssetRegistry registry;
+    AssetPipeline pipeline(registry, nullptr, &fs);
+    CHECK(ctx, !pipeline.LoadTexture("late.tex").IsValid());
+    const int first = fs.reads;
+    CHECK(ctx, first > 0);
+    for (int i = 0; i < 5; ++i)
+        CHECK(ctx, !pipeline.LoadTexture("late.tex").IsValid());
+    CHECK_EQ(ctx, fs.reads, first);
+    fs.InjectText("late.tex", "1 1\n255 0 0 255\n");
+    CHECK(ctx, pipeline.LoadTexture("late.tex").IsValid());
+}
+
 static void TestTexturePrefetchFeedsLoadTexture(test::TestContext& ctx)
 {
     namespace fs = std::filesystem;
@@ -1634,6 +1660,7 @@ int RunAssetsCollisionTests()
         .Add("Texture mip chain matches the per-channel reference", TestTextureMipChainMatchesPerChannelReference)
         .Add("HDR texture half conversion matches the reference", TestHdrTextureHalfConversionMatchesReference)
         .Add("Shader caches build through the pool", TestShaderCachesBuildThroughPool)
+        .Add("A missing texture is read once", TestMissingTextureIsReadOnce)
         .Add("Texture prefetch feeds LoadTexture", TestTexturePrefetchFeedsLoadTexture)
         .Add("UTF-8 paths round-trip to disk", TestUtf8PathsRoundTripToDisk)
         .Add("KMesh round-trip", TestKMeshRoundTrip)

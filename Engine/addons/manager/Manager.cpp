@@ -4,6 +4,7 @@
 #include "addons/editor/EditorLocalization.hpp"
 #include "addons/editor/EditorExtension.hpp"
 #include "addons/editor/EditorFeature.hpp"
+#include "addons/editor/EditorIcons.hpp"
 #include "app/editor/AddonBuild.hpp"
 #include "app/editor/EnginePaths.hpp"
 #include <imgui.h>
@@ -225,7 +226,7 @@ public:
     explicit AddonManager(const char* editorTarget) : target(editorTarget) { reload(); }
     const char* Name() const override { return "krom.addons"; }
     void AppendWindowEntries(std::vector<EditorWindowEntry>& entries) override {
-        entries.push_back({"window.addons", "Add-ons", nullptr, &open});
+        entries.push_back({"window.addons", "Add-ons", ICON_LC_PUZZLE, &open});
     }
     void DrawWindows(EditorFrameContext& ctx) override {
         using namespace std::chrono_literals;

@@ -165,7 +165,7 @@ struct ColliderShape
 struct ColliderComponent
 {
     std::vector<ColliderShape> shapes;
-    bool showInEditor = true;
+    bool showInEditor = false;   // outline in the scene view; off until the user switches it on
     bool operator==(const ColliderComponent&) const = default;
 };
 

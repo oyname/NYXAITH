@@ -7,6 +7,7 @@
 #include "addons/editor/EditorCommands.hpp"
 #include "addons/editor/EditorExtension.hpp"
 #include "addons/editor/EditorFeature.hpp"
+#include "addons/editor/EditorLocalization.hpp"
 #include "addons/editor/EditorTools.hpp"
 #include "addons/lighting/LightingComponents.hpp"
 #include "addons/mesh_renderer/MeshRendererComponents.hpp"
@@ -115,7 +116,7 @@ void TestEditorTools(test::TestContext& ctx)
     CHECK(ctx, module.Load(FixtureLibrary(), root, [] {}, error) == nullptr && !module.IsLoaded());
     load();
     const auto paths = EditorToolPaths();
-    for (const char* path : {"Fixture/Window", "Fixture/Build", "Tools/Terrain Editor", "Tools/Level Editor", "My Tools/MyTool"})
+    for (const char* path : {"Fixture/Window", "Fixture/Build", "Tools/Terrain Editor", "Tools/MyTool"})
         CHECK(ctx, std::find(paths.begin(), paths.end(), path) != paths.end());
 
     // A command is one undo step, also when it forgets EndUndo.
@@ -168,12 +169,25 @@ void TestEditorTools(test::TestContext& ctx)
     CHECK(ctx, RedoEditorHistory(editor));
     CHECK_EQ(ctx, FileText(root / "Assets/Made/level.txt"), std::string("two"));
 
+    // The tools of the project are in one submenu; a menu of their own stays.
+    {
+        std::vector<EditorMenuCommand> commands;
+        for (const auto& extension : EditorExtensions())
+            extension->AppendMenuCommands(commands);
+        const auto shown = [&](const std::string& path) {
+            return std::any_of(commands.begin(), commands.end(), [&](const auto& command) { return command.path == path; });
+        };
+        const std::string group = std::string("Tools/") + Translate("editor_tools.menu") + "/";
+        CHECK(ctx, shown(group + "Terrain Editor") && shown(group + "MyTool"));
+        CHECK(ctx, !shown("Tools/Terrain Editor") && shown("Fixture/Window"));
+    }
+
     // All template windows draw.
-    for (const char* path : {"Tools/Terrain Editor", "Tools/Level Editor", "My Tools/MyTool"})
+    for (const char* path : {"Tools/Terrain Editor", "Tools/MyTool"})
         CHECK(ctx, RunEditorTool(editor, path));
     frame();
     frame();
-    for (const char* path : {"Tools/Terrain Editor", "Tools/Level Editor", "My Tools/MyTool"})
+    for (const char* path : {"Tools/Terrain Editor", "Tools/MyTool"})
         CHECK(ctx, IsEditorToolOpen(path));
 
     UnloadEditorTools(&editor);

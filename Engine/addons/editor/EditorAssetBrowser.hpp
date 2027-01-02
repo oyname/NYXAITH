@@ -119,6 +119,7 @@ struct AssetBrowserState
         TextureHandle texture = TextureHandle::Invalid();
         void*         imguiId = nullptr;
         float         aspect = 1.f; // Breite / Hoehe
+        float         uvMin[2]{0.f, 0.f}, uvMax[2]{1.f, 1.f}; // visible part (logo only)
     };
     struct Icons
     {

@@ -64,6 +64,7 @@ struct EditorMenuCommand
     std::string path;
     std::function<void()> run;
     bool checked = false;
+    bool separatorBefore = false;
 };
 
 // One entry of the hierarchy's "Create" menu. create makes the entity as one

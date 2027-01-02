@@ -3227,6 +3227,30 @@ static void DrawRigidBodySection(EditorFrameContext& ctx, EntityID entity)
     }
     if (!open)
         return;
+    // Shows or hides every shape of the body, of all selected bodies at once.
+    BodyShapes shapes;
+    CollectBodyShapes(ctx.world, entity, shapes);
+    if (shapes.any)
+    {
+        bool show = shapes.shown;
+        if (value_ui::Checkbox(TranslateLabel("collider.visible", "Show Shapes##rb_shapes").c_str(), &show))
+        {
+            if (IsEntityInMultiSelection(ctx.state, entity))
+                for (const EntityID other : GetSelectedEntities(ctx))
+                    if (other != entity && ctx.world.Has<RigidBodyComponent>(other))
+                        CollectBodyShapes(ctx.world, other, shapes);
+            EditComponents(ctx, "history.edit_collider", shapes.targets, [&] {
+                for (const EditorComponentTarget& target : shapes.targets)
+                {
+                    if (target.typeId == ComponentTypeID<ColliderComponent>::Get())
+                        ctx.world.Get<ColliderComponent>(target.entity)->showInEditor = show;
+                    else
+                        ctx.world.Get<OBBComponent>(target.entity)->showInEditor = show;
+                }
+            });
+        }
+        ImGui::SetItemTooltip("%s", Translate("collider.visible_tip"));
+    }
     ComponentUndoScope<RigidBodyComponent> undo(ctx, entity, "rigidbody", "history.edit_rigidbody");
 
     value_ui::Checkbox(TranslateLabel("field.enabled", "Aktiv##rb_enabled").c_str(), &rb->enabled);
@@ -3568,6 +3592,9 @@ static void DrawColliderSection(EditorFrameContext& ctx, EntityID entity)
     }
     if (value_ui::Checkbox(TranslateLabel("collider.visible", "Formen anzeigen##collider_vis").c_str(), &collider->showInEditor))
         discreteEdit = true;
+    ImGui::SetItemTooltip("%s", Translate("collider.visible_tip"));
+    // Hidden shapes cannot be edited, neither here nor with handles in the scene view.
+    ImGui::BeginDisabled(!collider->showInEditor);
 
     int& active = ctx.state.colliderEditShape;
     int removeIndex = -1;
@@ -3640,6 +3667,7 @@ static void DrawColliderSection(EditorFrameContext& ctx, EntityID entity)
         }
         ImGui::EndPopup();
     }
+    ImGui::EndDisabled();
 
     if (discreteEdit)
         undo.CommitOnExit();
@@ -5830,6 +5858,7 @@ static void DrawOBBSection(EditorFrameContext& ctx, EntityID entity)
     if (!obb->isTrigger)
         DrawColliderOwnerInfo(ctx, entity, "obb");
     ImGui::Separator();
+    ImGui::BeginDisabled(!obb->showInEditor);   // hidden: not editable, as with the collider
 
     // Vollgroesse anzeigen, intern als halfExtents speichern
     math::Vec3 size = obb->halfExtents * 2.f;
@@ -5856,6 +5885,7 @@ static void DrawOBBSection(EditorFrameContext& ctx, EntityID entity)
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip(Translate("physics.fit_box_tip"));
+    ImGui::EndDisabled();
 }
 
 struct InspectorDragResult { bool changed; bool labelClicked; };
